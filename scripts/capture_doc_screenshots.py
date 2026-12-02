@@ -162,9 +162,9 @@ def capture_all_screenshots() -> Dict[str, str]:
     app.right_tabs.setCurrentIndex(0)
 
     # 01_4. Reglas configurables desde la GUI (recorte panel Controles)
+    app._action_calibrate_fmax()
     app.controls_panel.combo_split_rule.setCurrentText(gui_theme.SPLIT_RULE_TO_ES["equal"])
     app.controls_panel.combo_source_dist.setCurrentText(gui_theme.SOURCE_DIST_TO_ES["equal"])
-    app.controls_panel.apply_preset(2.5, 0.003)
     app.run_simulation(auto_play=False)
     _goto_step(app, 35.0)
     shots["01_4_reglas_gui"] = _grab_widget(app.controls_panel, "01_4_reglas_gui.png")
@@ -272,6 +272,39 @@ def capture_all_screenshots() -> Dict[str, str]:
     _pump(200)
     shots["03_5a_comparacion_escenarios"] = _grab_widget(app, "03_5a_comparacion_escenarios.png", wait_ms=350)
 
+    # 03_6a, b, c. Visualización Hidráulica 3D Nativa (Cuenca 3D, Algoritmos/Corte en 3D y Visor 3D de tramo)
+    _set_scenario_and_run(app, 2, target_min=40.0)
+    app.right_tabs.setCurrentIndex(0)
+    app._set_view_mode("3d")
+    app.basin_3d.reset_camera()
+    app.basin_3d.set_ground_opacity(0.45)
+    app.basin_3d.set_z_exag(3.0)
+    app.basin_3d.camera.zoom_by(1.12)
+    app.basin_3d.set_playing(True, 1.0)
+    app.basin_3d._pulse_time_s = 0.45
+    app.basin_3d.update()
+    shots["03_6a_vista_3d_cuenca"] = _grab_widget(app, "03_6a_vista_3d_cuenca.png", wait_ms=350)
+    app.basin_3d.set_playing(False)
+
+    # 03_6b. Resaltado Ford-Fulkerson (corte mínimo) en la escena 3D
+    app._action_highlight_ford_fulkerson()
+    app.basin_3d.update()
+    shots["03_6b_vista_3d_algoritmos"] = _grab_widget(app.basin_3d, "03_6b_vista_3d_algoritmos.png", wait_ms=300)
+    app._clear_highlights()
+    app.basin_3d.reset_camera()
+    app._set_view_mode("2d")
+
+    # 03_6c. Visor 3D de corte longitudinal por tramo (bloqueo 100 % con represamiento)
+    _set_scenario_and_run(app, 2, target_min=40.0)
+    app._on_pipe_selected("P29")
+    app._action_apply_intervention(100.0, app.inspector_panel.combo_diam_override.currentText())
+    _goto_step(app, 40.0)
+    app.right_tabs.setCurrentIndex(0)
+    app.inspector_panel.set_pipe_3d_expanded(True)
+    app._update_pipe_inspector_3d()
+    shots["03_6c_visor_3d_tramo"] = _grab_widget(app.inspector_panel, "03_6c_visor_3d_tramo.png", wait_ms=300)
+    app._action_restore_all_interventions()
+
     # 03_5b. UI responsiva modo compacto
     app.resize(900, 700)
     app.right_tabs.setCurrentIndex(0)
@@ -330,10 +363,10 @@ def capture_all_screenshots() -> Dict[str, str]:
         shown = test_lines[:12] + ["  ... (pruebas intermedias omitidas) ..."] + test_lines[-8:]
     else:
         shown = test_lines
-    shots["04_3_tests_41"] = _render_terminal_card(
+    shots["04_3_tests_suite"] = _render_terminal_card(
         "4.3 Suite de Pruebas Unitarias (unittest)",
         ["$ python -m unittest discover -s tests -v"] + shown,
-        "04_3_tests_41.png",
+        "04_3_tests_suite.png",
     )
 
     return shots

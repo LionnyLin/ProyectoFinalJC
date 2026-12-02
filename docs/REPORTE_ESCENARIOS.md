@@ -1,6 +1,6 @@
 # Reporte de Simulación — Red de Alcantarillado Ciudad Bicentenario
 
-**Fecha de generación:** 2026-11-24 22:15:43  
+**Fecha de generación:** 2026-12-02 18:44:09  
 **Fuente de datos:** `data/DataSetBicentenario.xlsx`  
 **Descarga final (Sumidero):** 31 (PTAR Punta Canoa)  
 
@@ -35,10 +35,10 @@
 - **Caudal pico en PTAR Punta Canoa:** 0.3078 m³/s
 - **Volumen remanente (en pozos + tránsito al cierre):** 202.648 m³
 - **Rebose superficial acumulado total en vía:** 86,133.511 m³
-- **Error máximo de balance de masa:** 1.921e-09 m³
+- **Error máximo de balance de masa:** 1.935e-09 m³
 - **Tuberías críticas (>75–100 %):** 20 (P1, P12, P13, P2, P22, P23, P25, P27, P28, P3, P36, P37, P38, P39, P4, P43, P5, P51, P6, P7)
 - **Tuberías sobrecargadas (>100 %):** 18 (P1, P12, P13, P2, P22, P23, P25, P28, P3, P31, P36, P37, P39, P4, P43, P5, P6, P7)
-- **Tiempo de cómputo:** 279.14 ms
+- **Tiempo de cómputo:** 293.18 ms
 
 ## 4. Ranking de Tuberías por Utilización Pico
 | # | Tubería | Tramo | Q_cond (m³/s) | Q_max (m³/s) | Util (%) | Razón Qmax | Estado | Exceso (m³/s) |
@@ -86,7 +86,7 @@
 | Escenario | Condición | Intensidad (mm/h) | Uso Sis. (%) | Util. Máx (%) | Razón Máx | Tubería Crítica | Críticas (>75–100%) | Sobrec. (>100%) | Pico PTAR (m³/s) | Rebose (m³) | Error Masa (m³) |
 |:---:|:---|---:|---:|---:|---:|:---:|---:|---:|---:|---:|---:|
 | 1 | Dry weather | 0.0 | 0.0% | 0.00% | 0.00x | P1 | 0 | 0 | 0.0000 | 0.00 | 0.00e+00 |
-| 2 | Light rain | 10.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 27,886.95 | 1.38e-09 |
-| 3 | Moderate rain | 30.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 86,133.51 | 1.92e-09 |
-| 4 | Heavy rain | 60.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 173,503.35 | 2.88e-09 |
-| 5 | Extreme rain | 100.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 289,996.47 | 2.79e-09 |
+| 2 | Light rain | 10.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 27,886.95 | 1.39e-09 |
+| 3 | Moderate rain | 30.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 86,133.51 | 1.94e-09 |
+| 4 | Heavy rain | 60.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 173,503.35 | 2.87e-09 |
+| 5 | Extreme rain | 100.0 | 120.0% | 120.00% | 3.45x | P31 | 20 | 18 | 0.3078 | 289,996.47 | 2.74e-09 |

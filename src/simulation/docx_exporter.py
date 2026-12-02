@@ -516,8 +516,10 @@ def generate_technical_document_docx(
         "y 59 aristas (19,163.57 m) sin delegar las estructuras obligatorias en librerías externas. "
         "El motor discreto-temporal gestiona sub-pasos continuos con una cola de prioridad Min-Heap, "
         "almacena el historial completo en una lista doblemente enlazada, modela pozos finitos (4.0 m³) "
-        "con rebose superficial y conserva exactamente la masa (~10^-9 m³), incorporando además "
-        "intervenciones en vivo, trazabilidad por fuente, recorrido guiado y generación automática de reportes.",
+        "con rebose superficial y recesión transitoria de charcos (τ = 18.0 min), y conserva exactamente "
+        "la masa (~10^-9 m³), incorporando visualización hidráulica 3D nativa sobre QPainter (cuenca orbital "
+        "y corte longitudinal por tramo), intervenciones en vivo, trazabilidad por fuente, recorrido guiado "
+        "y generación automática de reportes.",
     )
 
     _add_heading_1(doc, "1. Introducción y Cobertura de Requisitos")
@@ -548,7 +550,8 @@ def generate_technical_document_docx(
         "El sistema se organiza en paquetes desacoplados: src/data_structures/ (estructuras propias), "
         "src/io/ (ingesta dual Excel/CSV y exportación), src/algorithms/ (recorridos BFS/DFS, flujo máximo Ford-Fulkerson, trazado y análisis), "
         "src/simulation/ (motor hidráulico, estimador por % de F_max, comparación y exportadores) y src/gui/ (interfaz PySide6 modular: "
-        "state.py, theme.py, icons.py, widgets.py, workers.py, canvas/ y panels/: top_bar, controls_panel, center_panel, "
+        "state.py, theme.py, icons.py, widgets.py, workers.py, canvas/, view3d/ [Basin3DWidget, PipeInspector3DWidget, "
+        "elevation.py, projection.py] y panels/: top_bar, controls_panel, center_panel, "
         "inspector_panel, critical_panel, charts_panel, comparison_panel, max_flow_panel y tour_overlay).",
     )
     _add_plain_table(
@@ -726,13 +729,13 @@ def generate_technical_document_docx(
     )
     _add_bullet(
         doc,
-        "Permite alternar en vivo bifurcación (Proporcional / Equitativa), reparto entre fuentes (Por capacidad / Uniforme), presets de ingreso (Guía 100 % · 2.5 % + Q_san · E3 = F_max) y el modo de demanda (Lluvia del escenario / % de F_max).",
+        "Permite alternar en vivo bifurcación (Proporcional / Equitativa), reparto entre fuentes (Por capacidad / Uniforme 1/8), presets de ingreso (Guía 100 % y E3 = F_max) y el escenario extra Demanda calibrada (% F_max).",
         "Reglas configurables desde la GUI: ",
     )
     _add_screenshot_if_exists(
         doc,
         "01_4_reglas_gui.png",
-        "Figura 12. Panel de controles con reglas configurables y preset Calibrado (2.5% + Q_san) activos.",
+        "Figura 12. Panel de controles con reglas configurables y calibración automática E3 = F_max activos.",
     )
 
     _add_heading_1(doc, "5. Interfaz Gráfica y Visualización Cartográfica")
@@ -807,6 +810,47 @@ def generate_technical_document_docx(
         "Figura 21. Interfaz adaptada en modo compacto (900x700) con exclusividad de paneles laterales.",
     )
 
+    _add_heading_2(doc, "5.1 Visualización Hidráulica 3D Nativa (src/gui/view3d/)")
+    _add_body(
+        doc,
+        "Como componente sobresaliente de visualización, la aplicación incorpora un motor 3D orbital nativo "
+        "implementado en QPainter puro sobre PySide6 (sin dependencias OpenGL externas), determinista en "
+        "cualquier equipo Windows y validado en modo headless. Al no contar con levantamiento topográfico en "
+        "el Excel, elevation.py infiere las cotas de solera mediante Bellman-Ford inverso multi-sumidero "
+        "(z = 0 en PTAR 31, guardia automática % vs m/m e IDW k=3 para nodos aislados) y construye una malla "
+        "de 10x10 celdas con sombreado direccional (hillshading) y Z-sorting por pintor.",
+    )
+    _add_bullet(
+        doc,
+        "Basin3DWidget integra cámara orbital (yaw, pitch, zoom, paneo), controles de opacidad de suelo (0%/45%/100%) y Escala Z (1x/3x/5x), fustes verticales de pozos 3D, tanque cilíndrico de la PTAR Punta Canoa, columnas piezométricas, línea de gradiente hidráulico (HGL), partículas 3D de flujo según velocidad de Manning y charcos superficiales con recesión post-tormenta (active_surface_ponding_m3, τ = 18.0 min).",
+        "Escena 3D orbital de cuenca (2D | 3D): ",
+    )
+    _add_screenshot_if_exists(
+        doc,
+        "03_6a_vista_3d_cuenca.png",
+        "Figura 22. Vista 3D de la cuenca (Escenario 3, t = 40.0 min) con hillshading, pozos 3D, línea piezométrica HGL, partículas de flujo, charcos y tanque PTAR 31.",
+    )
+    _add_bullet(
+        doc,
+        "Picking bidireccional 2D<->3D y proyección directa en el espacio tridimensional de los recorridos BFS/DFS animados y del corte mínimo de Ford-Fulkerson (P28, P3, P43, P53).",
+        "Algoritmos y corte mínimo en 3D: ",
+    )
+    _add_screenshot_if_exists(
+        doc,
+        "03_6b_vista_3d_algoritmos.png",
+        "Figura 23. Resaltado en 3D del corte mínimo de Ford-Fulkerson (P28, P3, P43, P53) y rutas saturadas hacia PTAR 31.",
+    )
+    _add_bullet(
+        doc,
+        "PipeInspector3DWidget incrustado en el Inspector muestra el corte longitudinal inclinado del tramo seleccionado, la lámina de agua proporcional a la utilización, depósitos de obstrucción parcial y el tapón físico con represamiento aguas arriba ante un cierre del 100 %.",
+        "Visor 3D de corte longitudinal por tramo: ",
+    )
+    _add_screenshot_if_exists(
+        doc,
+        "03_6c_visor_3d_tramo.png",
+        "Figura 24. Visor 3D de tramo en el Inspector mostrando cierre al 100 % de P29 con tapón físico y represamiento aguas arriba.",
+    )
+
     _add_heading_1(doc, "6. Resultados, Estimaciones F_max y Comparación Multiescenario")
     _add_body(
         doc,
@@ -862,12 +906,12 @@ def generate_technical_document_docx(
     fig_dir = os.path.join(os.path.dirname(os.path.abspath(out_path)), "figuras")
     fig_paths = generate_single_column_figures(base_res, comparisons, fig_dir)
     fig4_tech = generate_max_flow_figure(ff_res_tech, est_rows_tech, fig_dir)
-    _add_single_column_figure(doc, fig_paths[0], "Figura 22. Hidrograma de entrada, admisión acotada y descarga en PTAR 31 (Escenario 3).")
-    _add_single_column_figure(doc, fig_paths[1], "Figura 23. Utilización temporal de las cinco tuberías más exigidas con tope físico (Escenario 3).")
-    _add_single_column_figure(doc, fig_paths[2], "Figura 24. Comparativo de tuberías críticas y sobrecargadas entre los 5 escenarios.")
-    _add_single_column_figure(doc, fig4_tech, "Figura 25. Curva de estimación por % de F_max (Ford-Fulkerson) y meseta al tope 120 %.")
+    _add_single_column_figure(doc, fig_paths[0], "Figura 25. Hidrograma de entrada, admisión acotada y descarga en PTAR 31 (Escenario 3).")
+    _add_single_column_figure(doc, fig_paths[1], "Figura 26. Utilización temporal de las cinco tuberías más exigidas con tope físico (Escenario 3).")
+    _add_single_column_figure(doc, fig_paths[2], "Figura 27. Comparativo de tuberías críticas y sobrecargadas entre los 5 escenarios.")
+    _add_single_column_figure(doc, fig4_tech, "Figura 28. Curva de estimación por % de F_max (Ford-Fulkerson) y meseta al tope 120 %.")
 
-    _add_heading_1(doc, "7. Datos, Reportes CLI y Validación (47 Pruebas)")
+    _add_heading_1(doc, "7. Datos, Reportes CLI y Validación (56 Pruebas)")
     _add_bullet(
         doc,
         "Carga validada desde Excel (.xlsx) y carpetas CSV con exportación completa mediante export_to_csv_dir().",
@@ -876,7 +920,7 @@ def generate_technical_document_docx(
     _add_screenshot_if_exists(
         doc,
         "04_1_carga_export_csv.png",
-        "Figura 25. Evidencia de carga dual y exportación a archivos CSV normalizados.",
+        "Figura 29. Evidencia de carga dual y exportación a archivos CSV normalizados.",
     )
     _add_bullet(
         doc,
@@ -886,17 +930,17 @@ def generate_technical_document_docx(
     _add_screenshot_if_exists(
         doc,
         "04_2_cli_reportes.png",
-        "Figura 26. Ejecución CLI de main.py generando reportes Markdown, CSV y DOCX nativos.",
+        "Figura 30. Ejecución CLI de main.py generando reportes Markdown, CSV y DOCX nativos.",
     )
     _add_bullet(
         doc,
-        "Batería automatizada de 48 pruebas unitarias en tests/ cubriendo estructuras de datos, cargador, algoritmos (BFS/DFS/Ford-Fulkerson), motor hidráulico (invariancia Δt, tope 120% por rebose, masa ~10^-10 m³), DOCX y GUI.",
-        "Suite de 48 pruebas unitarias: ",
+        "Batería automatizada de 56 pruebas unitarias en tests/ cubriendo estructuras de datos, cargador, algoritmos (BFS/DFS/Ford-Fulkerson), motor hidráulico (invariancia Δt, tope 120% por rebose, recesión de charcos, masa ~10^-10 m³), vista 3D, DOCX y GUI.",
+        "Suite de 56 pruebas unitarias: ",
     )
     _add_screenshot_if_exists(
         doc,
-        "04_3_tests_41.png",
-        "Figura 28. Ejecución completa de la suite de 48 pruebas unitarias con unittest (OK).",
+        "04_3_tests_suite.png",
+        "Figura 31. Ejecución completa de la suite de 56 pruebas unitarias con unittest (OK).",
     )
 
     _add_heading_1(doc, "8. Conclusiones, Limitaciones y Bibliografía")
