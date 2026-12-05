@@ -1,14 +1,14 @@
 """Panel derecho — Pestaña Tuberías Críticas (filtros excluyentes y tabla reactiva)."""
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
     QFrame,
-    QHBoxLayout,
+    QGridLayout,
     QHeaderView,
     QLabel,
     QRadioButton,
@@ -42,7 +42,7 @@ class CriticalPipesPanel(QWidget):
         self._ui_font = ui_font
         self._mono_font = mono_font
         self._suppress_select: bool = False
-        self._compact_mode: Optional[bool] = None
+        self._filter_two_row: Optional[bool] = None
         self._row_pipe_ids: List[str] = []
         self._pipe_row_map: Dict[str, int] = {}
 
@@ -50,34 +50,34 @@ class CriticalPipesPanel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
-        filter_bar = QFrame(self)
-        filter_bar.setObjectName("FilterBar")
-        fb_lay = QHBoxLayout(filter_bar)
-        fb_lay.setContentsMargins(8, 5, 8, 5)
-        fb_lay.setSpacing(6)
+        self._filter_bar = QFrame(self)
+        self._filter_bar.setObjectName("FilterBar")
+        self._fb_lay = QGridLayout(self._filter_bar)
+        self._fb_lay.setContentsMargins(8, 5, 8, 5)
+        self._fb_lay.setHorizontalSpacing(8)
+        self._fb_lay.setVerticalSpacing(4)
 
         self._btn_group = QButtonGroup(self)
         self._radios: Dict[str, QRadioButton] = {}
+        self._radio_order: List[str] = ["all", "rest", "critical", "overloaded"]
         for text, val in [
             ("Todas", "all"),
             ("Resto (≤75%)", "rest"),
             ("Críticas (>75–100%)", "critical"),
             ("Sobrec. (>100%)", "overloaded"),
         ]:
-            rb = QRadioButton(text, filter_bar)
+            rb = QRadioButton(text, self._filter_bar)
             rb.setCursor(Qt.CursorShape.PointingHandCursor)
             rb.setChecked(val == "all")
             rb.toggled.connect(lambda checked, v=val: self._on_radio_toggled(v, checked))
             self._btn_group.addButton(rb)
             self._radios[val] = rb
-            fb_lay.addWidget(rb)
 
-        fb_lay.addStretch(1)
-        self.lbl_crit_count = QLabel("", filter_bar)
+        self.lbl_crit_count = QLabel("", self._filter_bar)
         self.lbl_crit_count.setFont(QFont(mono_font, 8, QFont.Weight.Bold))
         self.lbl_crit_count.setStyleSheet(f"color: {theme.INK_MUTED}; background: transparent;")
-        fb_lay.addWidget(self.lbl_crit_count)
-        lay.addWidget(filter_bar)
+        self._apply_filter_layout(400)
+        lay.addWidget(self._filter_bar)
         lay.addWidget(make_separator("h", theme.DOCK_BORDER, 1, self))
 
         table_wrap = QWidget(self)
@@ -93,12 +93,26 @@ class CriticalPipesPanel(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(24)
         self.table.setShowGrid(False)
-        self.table.setHorizontalHeaderLabels(
-            ["#", "Tub.", "Tramo", "Q (m³/s)", "Qmax", "% Util", "Estado"]
-        )
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setWordWrap(False)
+
+        hdr_fm = QFontMetrics(QFont(ui_font, 8, QFont.Weight.Bold))
+        cell_fm = QFontMetrics(QFont(mono_font, 8))
+        self._col_specs: List[Tuple[str, int]] = [
+            ("#", max(hdr_fm.horizontalAdvance("#") + 14, cell_fm.horizontalAdvance("99") + 14)),
+            ("Tub.", max(hdr_fm.horizontalAdvance("Tub.") + 14, cell_fm.horizontalAdvance("P59") + 14)),
+            ("Tramo", max(hdr_fm.horizontalAdvance("Tramo") + 14, cell_fm.horizontalAdvance("25→26") + 14)),
+            ("Q (m³/s)", max(hdr_fm.horizontalAdvance("Q (m³/s)") + 14, cell_fm.horizontalAdvance("0.0000") + 14)),
+            ("Qmax", max(hdr_fm.horizontalAdvance("Qmax") + 14, cell_fm.horizontalAdvance("0.0000") + 14)),
+            ("% Util", max(hdr_fm.horizontalAdvance("% Util") + 14, cell_fm.horizontalAdvance("120.0% (14.2×)") + 14)),
+            ("Estado", max(hdr_fm.horizontalAdvance("Estado") + 14, cell_fm.horizontalAdvance("Rebose (tope)") + 16)),
+        ]
+        self.table.setHorizontalHeaderLabels([h for h, _ in self._col_specs])
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         hdr.setStretchLastSection(True)
+        self.table.installEventFilter(self)
 
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.cellDoubleClicked.connect(self._on_double_click)
@@ -115,7 +129,7 @@ class CriticalPipesPanel(QWidget):
         tw_lay.addWidget(self.lbl_empty, 1)
 
         lay.addWidget(table_wrap, 1)
-        self._apply_column_layout(400)
+        self._resize_columns()
 
     def _on_radio_toggled(self, value: str, checked: bool) -> None:
         if checked:
@@ -248,7 +262,6 @@ class CriticalPipesPanel(QWidget):
                 "Cercana a la capacidad máxima": "Cercana máx.",
                 "Capacidad excedida": "Cap. excedida",
             }
-            compact = bool(self._compact_mode)
             desired_ids = [rec.pipe_id for rec in ranked]
 
             def _row_cells(rec):
@@ -263,11 +276,7 @@ class CriticalPipesPanel(QWidget):
                             f"{rec.utilization_pct:.1f}% ({rec.demand_ratio_pct / 100.0:.1f}×)"
                         )
                     else:
-                        estado_txt = (
-                            short_estado.get(rec.category.label, rec.category.label)
-                            if compact
-                            else wide_estado.get(rec.category.label, rec.category.label)
-                        )
+                        estado_txt = wide_estado.get(rec.category.label, rec.category.label)
                         util_txt = (
                             f"{rec.utilization_pct:.1f}% ({rec.demand_ratio_pct / 100.0:.1f}×)"
                             if rec.utilization_pct > 100.5
@@ -339,43 +348,47 @@ class CriticalPipesPanel(QWidget):
         finally:
             self._suppress_select = False
 
-    def _apply_column_layout(self, width: int) -> None:
-        w = max(220, width - 8)
-        compact = w < 365
-        if compact != self._compact_mode:
-            self._compact_mode = compact
-            if compact:
-                self.table.setHorizontalHeaderLabels(
-                    ["#", "Tub.", "Tramo", "Q", "Qmax", "%", "Estado"]
-                )
-            else:
-                self.table.setHorizontalHeaderLabels(
-                    ["#", "Tub.", "Tramo", "Q (m³/s)", "Qmax", "% Util", "Estado"]
-                )
-
-        if compact:
-            weights = [
-                (0.06, 22),
-                (0.10, 34),
-                (0.15, 46),
-                (0.14, 44),
-                (0.14, 44),
-                (0.16, 48),
-                (0.25, 76),
-            ]
+    def _apply_filter_layout(self, width: int) -> None:
+        radios_w = sum(self._radios[k].sizeHint().width() for k in self._radio_order)
+        cnt_w = max(56, self.lbl_crit_count.sizeHint().width())
+        single_row_min = radios_w + cnt_w + 16 + 8 * 4 + 8
+        two_row = width < single_row_min
+        if two_row == self._filter_two_row:
+            return
+        self._filter_two_row = two_row
+        while self._fb_lay.count():
+            self._fb_lay.takeAt(0)
+        for col in range(6):
+            self._fb_lay.setColumnStretch(col, 0)
+        if not two_row:
+            for idx, key in enumerate(self._radio_order):
+                self._fb_lay.addWidget(self._radios[key], 0, idx, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            self._fb_lay.setColumnStretch(4, 1)
+            self._fb_lay.addWidget(self.lbl_crit_count, 0, 5, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         else:
-            weights = [
-                (0.06, 26),
-                (0.10, 38),
-                (0.14, 50),
-                (0.15, 54),
-                (0.14, 52),
-                (0.15, 52),
-                (0.26, 98),
-            ]
-        for col_i, (ratio, min_w) in enumerate(weights):
-            self.table.setColumnWidth(col_i, max(min_w, int(w * ratio)))
+            coords = [(0, 0), (0, 1), (1, 0), (1, 1)]
+            for idx, key in enumerate(self._radio_order):
+                r, c = coords[idx]
+                self._fb_lay.addWidget(self._radios[key], r, c, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            self._fb_lay.setColumnStretch(2, 1)
+            self._fb_lay.addWidget(
+                self.lbl_crit_count, 0, 3, 2, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if obj is self.table and event.type() == QEvent.Type.Resize:
+            self._resize_columns()
+        return super().eventFilter(obj, event)
+
+    def _resize_columns(self) -> None:
+        avail_w = max(200, self.table.viewport().width())
+        total_min = sum(min_w for _, min_w in self._col_specs)
+        extra = max(0, avail_w - total_min)
+        for col_i, (_, min_w) in enumerate(self._col_specs):
+            share = int(extra * (min_w / total_min)) if extra > 0 else 0
+            self.table.setColumnWidth(col_i, min_w + share)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._apply_column_layout(self.width())
+        self._apply_filter_layout(self.width())
+        self._resize_columns()

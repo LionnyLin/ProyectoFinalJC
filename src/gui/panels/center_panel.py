@@ -52,6 +52,7 @@ class CenterPanel(QFrame):
         self._ui_font = ui_font
         self._mono_font = mono_font
         self._player_compact: Optional[bool] = None
+        self._kpi_compact: Optional[bool] = None
         self._map_mode_tier: Optional[str] = None
         self._is_playing: bool = False
 
@@ -541,6 +542,28 @@ class CenterPanel(QFrame):
                 self.btn_step_fwd.setText(" +1")
                 self.lbl_speed_cap.setVisible(True)
             self._update_play_button_label()
+
+        if compact != self._kpi_compact:
+            self._kpi_compact = compact
+            captions = (
+                {
+                    "sys_fmax": "USO F_MAX",
+                    "max_util": "MÁX. UTIL.",
+                    "critical": "CRÍTICAS",
+                    "overloaded": "SOBRECARGA",
+                    "ptar": "PTAR 31",
+                }
+                if compact
+                else {
+                    "sys_fmax": "USO SIS. (F_MAX)",
+                    "max_util": "UTILIZACIÓN MÁX.",
+                    "critical": "CRÍTICAS (>75–100%)",
+                    "overloaded": "SOBRECARGA (>100%)",
+                    "ptar": "DESCARGA PTAR 31",
+                }
+            )
+            for key, cap in captions.items():
+                self.kpi_cards[key].set_caption(cap)
 
         mm_tier = "full" if w >= 720 else ("mid" if w >= 520 else "short")
         if mm_tier != self._map_mode_tier:

@@ -137,7 +137,7 @@ Posee un `SegmentedControl` superior (`Simulación` | `Recorridos`) sobre un `QS
        - `Ingreso pluvial (%)`: `0–100`, paso `0.5`, default `100.00`.
        - `Caudal sanitario (m³/s)`: `0–10`, paso `0.001`, default `0.000`.
        - `Tope físico uso (%)`: `100–300`, paso `5`, default `120`.
-     - Botones de ajuste rápido: `Guía 100%` ($100.0\%,\; Q_{\text{san}}=0.0$) y `E3 = F_max` (calibración automática vía `compute_fmax_calibrated_ingress` $\approx 1.48\%$ para igualar $F_{\max}=0.35915\;\text{m}^3/\text{s}$ en Lluvia moderada).
+     - Perfiles de carga pluvial: `Lluvia real (100%)` ($100.0\%,\; Q_{\text{san}}=0.0$) y `Calibrar a F_max` (calibración automática vía `compute_fmax_calibrated_ingress` $\approx 1.48\%$ para igualar $F_{\max}=0.35915\;\text{m}^3/\text{s}$ en Lluvia moderada).
      - Reglas configurables: `Bifurcación` (`Proporcional` | `Equitativa`) y `Reparto fuentes` (`Por capacidad` | `Uniforme (1/8)`).
      - Botón primario `Ejecutar simulación` (o `Ejecutar simulación · XX% F_max` en escenario extra).
   2. **Lámina dinámica `Escala oficial de utilización` (`sec_legend`):** muestra las 5 bandas de color y el conteo de tuberías por banda adaptado al modo (`instant`, `peak`, `overload_minutes`).
@@ -199,7 +199,7 @@ El subsistema 2D está separado en `NetworkCanvas` (eventos e interacción), `Ca
    - **`"proportional"` (*Proporcional*, valor por defecto):** divide proporcionalmente a $Q_{\max,\text{ef},e}$ de cada salida.
    - **`"equal"` (*Equitativa*):** divide por igual ($w_e = 1/k$).
 5. **Perfil temporal de lluvia:** bloque **uniforme** constante, $I_{\text{ef}}(t) = I_{\text{media}}$ para $0 < t \le t_{\text{lluvia}}$ y $0$ para $t > t_{\text{lluvia}}$.
-6. **Ajustes rápidos y escenario extra `% F_max`:** `Guía 100%`, `E3 = F_max` ($\approx 1.48\%$ ingreso) y `Extra: Demanda calibrada (% F_max)`.
+6. **Perfiles de carga pluvial y escenario extra `% F_max`:** `Lluvia real (100%)`, `Calibrar a F_max` ($\approx 1.48\%$ ingreso) y `Extra: Demanda calibrada (% F_max)`.
 7. **Modos cartográficos:** `"instant"`, `"peak"` y `"overload_minutes"` (tanto en 2D como en 3D).
 8. **Intervenciones en vivo (`PipeIntervention`) y modos CLI:** obstrucción `0–100%`, cambio de diámetro comercial y exportación `--report`, `--report-docx`, `--technical-docx`.
 

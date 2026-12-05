@@ -2,7 +2,7 @@
 
 from typing import List, Optional, Tuple
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -97,8 +97,9 @@ class ComparisonPanel(QWidget):
 
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        hdr.setStretchLastSection(False)
+        hdr.setStretchLastSection(True)
         self.table.setFixedHeight(168)
+        self.table.installEventFilter(self)
         self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         tw_lay.addWidget(self.table)
         lay.addWidget(table_wrap)
@@ -107,6 +108,7 @@ class ComparisonPanel(QWidget):
         lay.addWidget(self.charts, 1)
 
         self.loading_overlay = LoadingOverlay(self, ui_font=ui_font)
+        self._hint_allowed: bool = True
         self._resize_columns()
 
     def _on_row_double_clicked(self, row: int, _col: int) -> None:
@@ -116,6 +118,15 @@ class ComparisonPanel(QWidget):
         sid = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(sid, int):
             self.scenarioActivated.emit(sid)
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if obj is self.table and event.type() == QEvent.Type.Resize:
+            self._resize_columns()
+        return super().eventFilter(obj, event)
+
+    def _update_hint_visibility(self) -> None:
+        req_w = self.btn_compare.sizeHint().width() + self.lbl_comp_hint.sizeHint().width() + 32
+        self.lbl_comp_hint.setVisible(self._hint_allowed and self.width() >= req_w)
 
     def _resize_columns(self) -> None:
         avail_w = max(220, self.table.viewport().width())
@@ -127,6 +138,7 @@ class ComparisonPanel(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._update_hint_visibility()
         self._resize_columns()
 
     def mark_dirty(self, has_comparisons: bool) -> None:
@@ -153,7 +165,8 @@ class ComparisonPanel(QWidget):
         )
 
     def set_hint_visible(self, visible: bool) -> None:
-        self.lbl_comp_hint.setVisible(visible)
+        self._hint_allowed = visible
+        self._update_hint_visibility()
 
     def set_loading(
         self,

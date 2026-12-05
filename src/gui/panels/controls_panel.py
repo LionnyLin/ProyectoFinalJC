@@ -161,8 +161,8 @@ class ControlsPanel(QFrame):
         self.fmax_target_row = QWidget(sec_sim)
         ft_lay = QHBoxLayout(self.fmax_target_row)
         ft_lay.setContentsMargins(0, 4, 0, 0)
-        ft_lay.setSpacing(6)
-        lbl_tf = QLabel("Objetivo (% F_max)", self.fmax_target_row)
+        ft_lay.setSpacing(4)
+        lbl_tf = QLabel("Obj. % F_max", self.fmax_target_row)
         lbl_tf.setFont(QFont(self._ui_font, 8))
         ft_lay.addWidget(lbl_tf)
         ft_lay.addStretch(1)
@@ -177,8 +177,8 @@ class ControlsPanel(QFrame):
         self.spin_target_fmax_pct.setDecimals(0)
         self.spin_target_fmax_pct.setSuffix(" %")
         self.spin_target_fmax_pct.setValue(100.0)
-        self.spin_target_fmax_pct.setMinimumWidth(72)
-        self.spin_target_fmax_pct.setMaximumWidth(84)
+        self.spin_target_fmax_pct.setMinimumWidth(68)
+        self.spin_target_fmax_pct.setMaximumWidth(80)
         self.spin_target_fmax_pct.valueChanged.connect(self._on_target_fmax_value_changed)
         self.spin_target_fmax_pct.editingFinished.connect(self._flush_demand_target)
         ft_lay.addWidget(self.spin_target_fmax_pct)
@@ -234,8 +234,8 @@ class ControlsPanel(QFrame):
         grid.setColumnStretch(0, 1)
         sec_sim.body_layout.addLayout(grid)
 
-        # --- Ajustes rápidos del ingreso pluvial (solo aplican en modo lluvia) ---
-        self.lbl_presets = QLabel("Ajuste rápido del ingreso pluvial", sec_sim)
+        # --- Perfiles predefinidos de carga pluvial (solo aplican en modo lluvia) ---
+        self.lbl_presets = QLabel("Perfiles de carga pluvial", sec_sim)
         self.lbl_presets.setFont(QFont(self._ui_font, 7, QFont.Weight.Bold))
         self.lbl_presets.setStyleSheet(f"color: {theme.INK_MUTED}; background: transparent;")
         self.lbl_presets.setContentsMargins(0, 4, 0, 0)
@@ -244,16 +244,19 @@ class ControlsPanel(QFrame):
         preset_row = QHBoxLayout()
         preset_row.setSpacing(4)
         self.btn_preset_guide = StyledButton(
-            "Guía 100%", variant="dock_secondary", font_pt=7, pad_x=4, pad_y=3, parent=sec_sim
+            "Lluvia real (100%)", variant="dock_secondary", font_pt=7, pad_x=4, pad_y=3, parent=sec_sim
         )
-        self.btn_preset_guide.setToolTip("Ingreso pluvial 100% y sin caudal sanitario (valores de la guía).")
+        self.btn_preset_guide.setToolTip(
+            "Restaura el 100% de la escorrentía del Método Racional y caudal sanitario en 0 m³/s "
+            "(valores oficiales de la guía)."
+        )
         self.btn_preset_guide.clicked.connect(lambda: self.apply_preset(100.0, 0.0))
         self.btn_fmax_preset = StyledButton(
-            "E3 = F_max", variant="dock_secondary", font_pt=7, pad_x=4, pad_y=3, parent=sec_sim
+            "Calibrar a F_max", variant="dock_secondary", font_pt=7, pad_x=4, pad_y=3, parent=sec_sim
         )
         self.btn_fmax_preset.setToolTip(
-            "Ajusta el ingreso pluvial para que la Lluvia moderada (E3, 30 mm/h) "
-            "produzca exactamente el flujo máximo F_max."
+            "Ajusta automáticamente el ingreso pluvial (~1.48%) para que la lluvia moderada "
+            "(E3, 30 mm/h) iguale exactamente la capacidad máxima teórica de la red (F_max)."
         )
         self.btn_fmax_preset.clicked.connect(self.calibrateFmaxRequested.emit)
         for btn in (self.btn_preset_guide, self.btn_fmax_preset):

@@ -729,13 +729,13 @@ def generate_technical_document_docx(
     )
     _add_bullet(
         doc,
-        "Permite alternar en vivo bifurcación (Proporcional / Equitativa), reparto entre fuentes (Por capacidad / Uniforme 1/8), presets de ingreso (Guía 100 % y E3 = F_max) y el escenario extra Demanda calibrada (% F_max).",
+        "Permite alternar en vivo bifurcación (Proporcional / Equitativa), reparto entre fuentes (Por capacidad / Uniforme 1/8), perfiles de carga pluvial (Lluvia real (100%) y Calibrar a F_max) y el escenario extra Demanda calibrada (% F_max).",
         "Reglas configurables desde la GUI: ",
     )
     _add_screenshot_if_exists(
         doc,
         "01_4_reglas_gui.png",
-        "Figura 12. Panel de controles con reglas configurables y calibración automática E3 = F_max activos.",
+        "Figura 12. Panel de controles con reglas configurables y calibración automática Calibrar a F_max activos.",
     )
 
     _add_heading_1(doc, "5. Interfaz Gráfica y Visualización Cartográfica")

@@ -228,7 +228,7 @@ class TemporalChartsPanel(QWidget):
         pb_lay.addWidget(lbl_vista)
 
         self._seg_profile_mode = SegmentedControl(
-            [("pct", "% Uso vs Cap. (100%)"), ("flow", "Caudal (m³/s)")],
+            [("pct", "% Uso vs Cap."), ("flow", "Caudal (m³/s)")],
             initial_key="pct",
             inactive_variant="light_secondary",
             font_pt=7,

@@ -245,7 +245,7 @@ class CanvasRenderer:
                 painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
 
     @staticmethod
-    def _paint_comet_particle(
+    def _paint_arrow_particle(
         painter: QPainter,
         *,
         px: float,
@@ -253,39 +253,40 @@ class CanvasRenderer:
         ux: float,
         uy: float,
         sz: float,
-        lw: float,
         core_hex: str,
         glow_hex: str,
         alpha_scale: float,
-        tail_max_len: float,
+        highlight: bool = False,
     ) -> None:
         if alpha_scale <= 0.02:
             return
-        tail_len = min(tail_max_len, max(6.0, sz * 3.1))
-        seg_steps = ((0.0, 0.34, 0.44, 1.10), (0.34, 0.68, 0.25, 0.78), (0.68, 1.0, 0.10, 0.48))
-        for f0, f1, a_fac, w_fac in seg_steps:
-            t_col = QColor(glow_hex)
-            t_col.setAlpha(int(255 * a_fac * alpha_scale))
-            t_pen = QPen(t_col, max(0.8, lw * w_fac))
-            t_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            painter.setPen(t_pen)
-            painter.drawLine(
-                QPointF(px - ux * tail_len * f0, py - uy * tail_len * f0),
-                QPointF(px - ux * tail_len * f1, py - uy * tail_len * f1),
-            )
+        nx, ny = -uy, ux
+        tip_d = sz * 0.98
+        wing_back = sz * 0.72
+        wing_half_w = sz * 0.68
+        notch_back = sz * 0.30
+        arrow_poly = QPolygonF(
+            [
+                QPointF(px + ux * tip_d, py + uy * tip_d),
+                QPointF(px - ux * wing_back + nx * wing_half_w, py - uy * wing_back + ny * wing_half_w),
+                QPointF(px - ux * notch_back, py - uy * notch_back),
+                QPointF(px - ux * wing_back - nx * wing_half_w, py - uy * wing_back - ny * wing_half_w),
+            ]
+        )
 
-        painter.setPen(Qt.PenStyle.NoPen)
         g_col = QColor(glow_hex)
-        g_col.setAlpha(int(120 * alpha_scale))
-        painter.setBrush(QBrush(g_col))
-        glow_r = max(2.3, sz * 0.80)
-        painter.drawEllipse(QPointF(px, py), glow_r, glow_r)
+        g_col.setAlpha(int((195 if highlight else 135) * alpha_scale))
+        outline_pen = QPen(g_col, max(1.1, sz * (0.34 if highlight else 0.24)))
+        outline_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(outline_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolygon(arrow_poly)
 
         c_col = QColor(core_hex)
-        c_col.setAlpha(int(245 * alpha_scale))
+        c_col.setAlpha(int(248 * alpha_scale))
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(c_col))
-        core_r = max(1.4, sz * 0.42)
-        painter.drawEllipse(QPointF(px, py), core_r, core_r)
+        painter.drawPolygon(arrow_poly)
 
     @classmethod
     def _draw_track_particles(
@@ -303,41 +304,26 @@ class CanvasRenderer:
     ) -> None:
         if tr.usable_len <= 2.0:
             return
-        nx_p, ny_p = -tr.uy, tr.ux
         raw_dist = time_s * tr.velocity_ms * cls._BASE_PX_PER_MPS * sqrt_z
         offset = tr.route_offset_px if (tr.is_focus and tr.route_offset_px >= 0.0) else 0.0
         for idx in range(tr.n_pulses):
             phase = idx / float(tr.n_pulses)
             travel = (raw_dist - offset + phase * tr.usable_len) % tr.usable_len
             dist_along = 5.0 + travel
-            wobble = (
-                math.sin(effect_time_s * 5.2 + idx * 2.1) * 1.05
-                if with_sparkle
-                else 0.0
-            )
-            px = tr.sx1 + tr.ux * dist_along + nx_p * wobble
-            py = tr.sy1 + tr.uy * dist_along + ny_p * wobble
-            cls._paint_comet_particle(
+            px = tr.sx1 + tr.ux * dist_along
+            py = tr.sy1 + tr.uy * dist_along
+            cls._paint_arrow_particle(
                 painter,
                 px=px,
                 py=py,
                 ux=tr.ux,
                 uy=tr.uy,
                 sz=tr.chevron_size,
-                lw=tr.line_width,
                 core_hex=core_hex,
                 glow_hex=glow_hex,
                 alpha_scale=alpha_scale,
-                tail_max_len=max(5.0, travel * 0.72),
+                highlight=with_sparkle,
             )
-            if with_sparkle and travel > 7.5:
-                sx = px - tr.ux * 6.5 - nx_p * (wobble * 1.4)
-                sy = py - tr.uy * 6.5 - ny_p * (wobble * 1.4)
-                sp_col = QColor(theme.PAPER_BG)
-                sp_col.setAlpha(int(175 * alpha_scale))
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(sp_col))
-                painter.drawEllipse(QPointF(sx, sy), max(1.0, tr.chevron_size * 0.24), max(1.0, tr.chevron_size * 0.24))
 
     @classmethod
     def _draw_particles(

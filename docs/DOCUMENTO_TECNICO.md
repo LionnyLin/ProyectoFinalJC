@@ -69,7 +69,7 @@ El caudal pluvial se distribuye entre los 8 nodos fuente (`1, 6, 9, 17, 18, 19, 
 - **`"capacity"` (*Por capacidad*, predeterminado):** pondera por la capacidad instalada de salida de cada nodo fuente, evitando castigar artificialmente cabeceras de `8"`.
 - **`"equal"` (*Uniforme `1/8`*):** asigna `1/8` del caudal a cada fuente, lo cual equivale exactamente a dividir el área de la cuenca en `388.0 / 8 = 48.5 ha` por nodo fuente.
 
-La interfaz ofrece el ajuste oficial `Guía 100%` ($f_{\text{ing}} = 1.0$, $Q_{\text{san}} = 0.0$), calibración analítica `E3 = F_max` ($f_{\text{ing}} \approx 1.48\%$ para igualar $F_{\max}$ en Escenario 3), caudal sanitario opcional y el escenario extra `Demanda calibrada (% F_max)`.
+La interfaz ofrece el perfil oficial `Lluvia real (100%)` ($f_{\text{ing}} = 1.0$, $Q_{\text{san}} = 0.0$), calibración analítica `Calibrar a F_max` ($f_{\text{ing}} \approx 1.48\%$ para igualar $F_{\max}$ en Escenario 3), caudal sanitario opcional y el escenario extra `Demanda calibrada (% F_max)`.
 
 ### 5.2 Tiempos de Tránsito y Cola de Prioridad
 Cada tubería $i$ utiliza la capacidad precalculada $Q_{\max,i}$ (Manning) para obtener su velocidad de referencia a tubo lleno:

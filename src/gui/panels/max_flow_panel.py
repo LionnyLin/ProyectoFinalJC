@@ -66,6 +66,7 @@ class MaxFlowPanel(QWidget):
         self._last_rows: List[MaxFlowEstimationRow] = []
         self._last_cap_pct: Optional[float] = 120.0
         self._last_drawn_size: Tuple[int, int] = (0, 0)
+        self._hint_allowed: bool = True
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -182,7 +183,7 @@ class MaxFlowPanel(QWidget):
 
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        hdr.setStretchLastSection(False)
+        hdr.setStretchLastSection(True)
         self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
         tw_lay.addWidget(self.table)
         body.addWidget(table_wrap)
@@ -239,9 +240,21 @@ class MaxFlowPanel(QWidget):
         rows = max(1, self.table.rowCount())
         hdr_h = self.table.horizontalHeader().sizeHint().height()
         hbar = self.table.horizontalScrollBar()
-        hbar_h = hbar.sizeHint().height() if hbar.isVisible() else 0
+        total_min = sum(min_w for _, _, min_w in self._col_specs)
+        vp_w = self.table.viewport().width()
+        needs_hbar = hbar.isVisible() or (vp_w > 0 and total_min > vp_w)
+        hbar_h = hbar.sizeHint().height() if needs_hbar else 0
         frame = self.table.frameWidth() * 2
         self.table.setFixedHeight(hdr_h + rows * self.ROW_HEIGHT + hbar_h + frame + 2)
+
+    def _update_hint_visibility(self) -> None:
+        req_w = (
+            self.btn_recalc.sizeHint().width()
+            + self.btn_highlight_cut.sizeHint().width()
+            + self.lbl_hint.sizeHint().width()
+            + 36
+        )
+        self.lbl_hint.setVisible(self._hint_allowed and self.width() >= req_w)
 
     def _resize_columns(self) -> None:
         avail_w = max(220, self.table.viewport().width())
@@ -253,6 +266,7 @@ class MaxFlowPanel(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._update_hint_visibility()
         self._resize_columns()
         if not self.canvas.is_resizing() and self.width() >= 180 and self.height() >= 180:
             self._resize_timer.start()
@@ -282,7 +296,8 @@ class MaxFlowPanel(QWidget):
             self._resize_timer.stop()
 
     def set_hint_visible(self, visible: bool) -> None:
-        self.lbl_hint.setVisible(visible)
+        self._hint_allowed = visible
+        self._update_hint_visibility()
 
     def mark_dirty(self, has_data: bool) -> None:
         if has_data:

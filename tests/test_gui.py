@@ -975,6 +975,46 @@ class TestGuiResponsiveAndBehavior(unittest.TestCase):
         self.app._close_guided_tour()
         _pump(80)
 
+    def test_ui_responsive_and_arrow_particles(self) -> None:
+        # 1. Etiquetas de perfiles pluviales
+        cp = self.app.controls_panel
+        self.assertEqual(cp.lbl_presets.text(), "Perfiles de carga pluvial")
+        self.assertEqual(cp.btn_preset_guide.text(), "Lluvia real (100%)")
+        self.assertEqual(cp.btn_fmax_preset.text(), "Calibrar a F_max")
+
+        # 2. Panel Crítico: scroll horizontal y filtros sin recorte en ancho compacto
+        self.app.resize(1080, 720)
+        _pump(120)
+        crit = self.app.critical_panel
+        self.app.right_tabs.setCurrentWidget(crit)
+        crit.resize(320, 500)
+        _pump(80)
+        for rb in crit._radios.values():
+            self.assertGreaterEqual(rb.width(), rb.sizeHint().width() - 1)
+        self.assertGreater(crit.table.horizontalScrollBar().maximum(), 0)
+
+        # 3. Inspector y MaxFlow en ancho compacto sin hints/botones cortados
+        insp = self.app.inspector_panel
+        self.app.right_tabs.setCurrentWidget(insp)
+        self.app._on_node_selected("31")
+        insp.resize(320, 500)
+        _pump(80)
+        for btn in insp._action_buttons:
+            self.assertGreaterEqual(btn.width(), btn.sizeHint().width() - 1)
+
+        mf = self.app.max_flow_panel
+        self.app.right_tabs.setCurrentWidget(mf)
+        mf.resize(340, 500)
+        _pump(80)
+        self.assertFalse(mf.lbl_hint.isVisible())
+
+        # 4. Render 2D en reproducción con partículas tipo flechita rellena
+        self.app._set_step(20)
+        self.app.network_canvas.set_playing(True)
+        _pump(80)
+        self.assertFalse(self.app.network_canvas.grab().isNull())
+        self.app.network_canvas.set_playing(False)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -759,6 +759,30 @@ QCheckBox, QRadioButton {{
     spacing: 5px;
     font-size: 8pt;
 }}
+QRadioButton::indicator {{
+    width: 12px;
+    height: 12px;
+    border-radius: 7px;
+    border: 1.5px solid {INK_PRIMARY};
+    background-color: {PAPER_BG};
+}}
+QRadioButton::indicator:hover {{
+    border-color: {ACCENT_PRIMARY};
+}}
+QRadioButton::indicator:checked {{
+    border: 1.5px solid {ACCENT_PRIMARY};
+    background: qradialgradient(
+        cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+        stop: 0 {ACCENT_PRIMARY},
+        stop: 0.45 {ACCENT_PRIMARY},
+        stop: 0.55 {PAPER_BG},
+        stop: 1 {PAPER_BG}
+    );
+}}
+QRadioButton::indicator:disabled {{
+    border-color: {DOCK_DIVIDER};
+    background-color: {PAPER_SUBTLE};
+}}
 
 QSlider::groove:horizontal {{
     background-color: {DOCK_BG};
@@ -789,6 +813,10 @@ QTableWidget {{
 QTableWidget::item:selected {{
     background-color: {ACCENT_SOFT};
     color: {INK_PRIMARY};
+}}
+QHeaderView {{
+    background-color: {SHELL_BG};
+    border: none;
 }}
 QHeaderView::section {{
     background-color: {SHELL_BG};

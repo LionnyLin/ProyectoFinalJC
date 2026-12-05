@@ -8,8 +8,10 @@ from PySide6.QtGui import QColor, QFont, QIcon, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QScrollArea,
     QSlider,
     QTextEdit,
     QVBoxLayout,
@@ -70,17 +72,34 @@ class InspectorPanel(QWidget):
         self._display_font = display_font
         self._current_source_shares: List[Tuple[str, float]] = []
         self._pipe_3d_expanded: bool = True
+        self._actions_two_row: Optional[bool] = None
 
-        lay = QVBoxLayout(self)
+        outer_lay = QVBoxLayout(self)
+        outer_lay.setContentsMargins(0, 0, 0, 0)
+        outer_lay.setSpacing(0)
+
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setObjectName("InspectorScroll")
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setStyleSheet(
+            f"QScrollArea#InspectorScroll, QWidget#InspectorContent {{ background-color: {theme.PAPER_BG}; }}"
+        )
+
+        content = QWidget(self.scroll_area)
+        content.setObjectName("InspectorContent")
+        lay = QVBoxLayout(content)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
         # 1. Barra de acciones topológicas
-        self.inspector_actions = QFrame(self)
+        self.inspector_actions = QFrame(content)
         self.inspector_actions.setObjectName("InspectorActionsDock")
-        act_lay = QHBoxLayout(self.inspector_actions)
-        act_lay.setContentsMargins(8, 5, 8, 5)
-        act_lay.setSpacing(4)
+        self._act_lay = QGridLayout(self.inspector_actions)
+        self._act_lay.setContentsMargins(8, 5, 8, 5)
+        self._act_lay.setHorizontalSpacing(4)
+        self._act_lay.setVerticalSpacing(4)
 
         self.btn_focus_selected = StyledButton(
             " Centrar",
@@ -93,7 +112,6 @@ class InspectorPanel(QWidget):
             parent=self.inspector_actions,
         )
         self.btn_focus_selected.clicked.connect(self.focusSelectedRequested.emit)
-        act_lay.addWidget(self.btn_focus_selected)
 
         self.btn_isolate_basin = StyledButton(
             "Aislar cuenca",
@@ -104,7 +122,6 @@ class InspectorPanel(QWidget):
             parent=self.inspector_actions,
         )
         self.btn_isolate_basin.clicked.connect(self.toggleBasinIsolationRequested.emit)
-        act_lay.addWidget(self.btn_isolate_basin)
 
         self.btn_insp_upstream = StyledButton(
             "Aguas arriba",
@@ -117,7 +134,6 @@ class InspectorPanel(QWidget):
         self.btn_insp_upstream.clicked.connect(
             lambda: self.toggleNodeTraceRequested.emit("up")
         )
-        act_lay.addWidget(self.btn_insp_upstream)
 
         self.btn_insp_downstream = StyledButton(
             "Aguas abajo",
@@ -130,10 +146,15 @@ class InspectorPanel(QWidget):
         self.btn_insp_downstream.clicked.connect(
             lambda: self.toggleNodeTraceRequested.emit("down")
         )
-        act_lay.addWidget(self.btn_insp_downstream)
-        act_lay.addStretch(1)
+        self._action_buttons = [
+            self.btn_focus_selected,
+            self.btn_isolate_basin,
+            self.btn_insp_upstream,
+            self.btn_insp_downstream,
+        ]
+        self._apply_actions_layout(400)
 
-        self._actions_sep = make_separator("h", theme.DOCK_BORDER, 1, self)
+        self._actions_sep = make_separator("h", theme.DOCK_BORDER, 1, content)
         self.inspector_actions.setVisible(False)
         self._actions_sep.setVisible(False)
         lay.addWidget(self.inspector_actions)
@@ -215,7 +236,7 @@ class InspectorPanel(QWidget):
         self.combo_diam_override = QComboBox(self.pipe_intervention_card)
         self.combo_diam_override.setEditable(True)
         self.combo_diam_override.addItems(COMMERCIAL_DIAMETERS_IN)
-        self.combo_diam_override.setMinimumWidth(112)
+        self.combo_diam_override.setMinimumWidth(88)
         row_diam.addWidget(self.combo_diam_override)
         int_lay.addLayout(row_diam)
 
@@ -327,10 +348,14 @@ class InspectorPanel(QWidget):
         lay.addWidget(self._src_sep)
 
         # 4. Ficha técnica en vitela (#FFFFE3)
-        self.txt_inspector = QTextEdit(self)
+        self.txt_inspector = QTextEdit(content)
         self.txt_inspector.setObjectName("InspectorText")
         self.txt_inspector.setReadOnly(True)
+        self.txt_inspector.setMinimumHeight(180)
         lay.addWidget(self.txt_inspector, 1)
+
+        self.scroll_area.setWidget(content)
+        outer_lay.addWidget(self.scroll_area, 1)
 
         self._fmt_heading = QTextCharFormat()
         self._fmt_heading.setFont(QFont(display_font, 10, QFont.Weight.Bold))
@@ -351,6 +376,42 @@ class InspectorPanel(QWidget):
         self._fmt_normal = QTextCharFormat()
         self._fmt_normal.setFont(QFont(mono_font, 9))
         self._fmt_normal.setForeground(QColor(theme.INK_PRIMARY))
+
+    def _apply_actions_layout(self, width: int) -> None:
+        req_w = sum(b.sizeHint().width() for b in self._action_buttons) + 16 + 4 * 3 + 6
+        two_row = width < req_w
+        if two_row == self._actions_two_row:
+            return
+        self._actions_two_row = two_row
+        while self._act_lay.count():
+            self._act_lay.takeAt(0)
+        for col in range(5):
+            self._act_lay.setColumnStretch(col, 0)
+        if not two_row:
+            for idx, btn in enumerate(self._action_buttons):
+                self._act_lay.addWidget(btn, 0, idx)
+            self._act_lay.setColumnStretch(4, 1)
+        else:
+            coords = [(0, 0), (0, 1), (1, 0), (1, 1)]
+            for idx, btn in enumerate(self._action_buttons):
+                r, c = coords[idx]
+                self._act_lay.addWidget(btn, r, c)
+            self._act_lay.setColumnStretch(0, 1)
+            self._act_lay.setColumnStretch(1, 1)
+
+    def _update_responsive_layout(self) -> None:
+        w = self.width()
+        self._apply_actions_layout(w)
+        req_3d_w = (
+            self.btn_toggle_pipe_3d.sizeHint().width()
+            + self.lbl_pipe_3d_hint.sizeHint().width()
+            + 28
+        )
+        self.lbl_pipe_3d_hint.setVisible(w >= req_3d_w)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._update_responsive_layout()
 
     def _on_obstruction_changed(self, value: int) -> None:
         self.lbl_obst_val.setText(f"{int(value)}%")

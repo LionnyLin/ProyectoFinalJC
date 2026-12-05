@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPen,
+    QPolygonF,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -795,6 +796,12 @@ class Basin3DWidget(QWidget):
                 p_color.setAlpha(p_alpha)
                 p_rad = max(1.8, min(3.6, radius_px * (0.78 if is_focus_pipe else 0.62)))
 
+                dx_seg = pt2.x() - pt1.x()
+                dy_seg = pt2.y() - pt1.y()
+                seg_2d = math.hypot(dx_seg, dy_seg)
+                fallback_ux = (dx_seg / seg_2d) if seg_2d > 1e-4 else 1.0
+                fallback_uy = (dy_seg / seg_2d) if seg_2d > 1e-4 else 0.0
+
                 for k_p in range(n_particles):
                     t_pos = (base_t * speed_norm + phase_off + k_p / float(n_particles)) % 1.0
                     t_tail = max(0.0, t_pos - 0.12)
@@ -813,15 +820,35 @@ class Basin3DWidget(QWidget):
                         rad_p: float = p_rad,
                         col_p: QColor = p_color,
                         glow_c: Optional[QColor] = QColor(theme.ACCENT_PRIMARY) if is_focus_pipe else None,
+                        f_ux: float = fallback_ux,
+                        f_uy: float = fallback_uy,
                     ) -> None:
+                        dx = hp.x() - tp.x()
+                        dy = hp.y() - tp.y()
+                        d_len = math.hypot(dx, dy)
+                        if d_len > 1e-3:
+                            ux, uy = dx / d_len, dy / d_len
+                        else:
+                            ux, uy = f_ux, f_uy
+                        nx, ny = -uy, ux
+                        sz = max(3.4, rad_p * 1.85)
+                        arrow_poly = QPolygonF(
+                            [
+                                QPointF(hp.x() + ux * (sz * 0.95), hp.y() + uy * (sz * 0.95)),
+                                QPointF(hp.x() - ux * (sz * 0.72) + nx * (sz * 0.68), hp.y() - uy * (sz * 0.72) + ny * (sz * 0.68)),
+                                QPointF(hp.x() - ux * (sz * 0.30), hp.y() - uy * (sz * 0.30)),
+                                QPointF(hp.x() - ux * (sz * 0.72) - nx * (sz * 0.68), hp.y() - uy * (sz * 0.72) - ny * (sz * 0.68)),
+                            ]
+                        )
                         if glow_c is not None:
-                            painter.setPen(QPen(glow_c, rad_p * 1.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                            painter.drawLine(tp, hp)
-                        painter.setPen(QPen(col_p, rad_p * 1.25, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-                        painter.drawLine(tp, hp)
+                            g_pen = QPen(glow_c, max(1.1, rad_p * 0.65))
+                            g_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+                            painter.setPen(g_pen)
+                            painter.setBrush(Qt.BrushStyle.NoBrush)
+                            painter.drawPolygon(arrow_poly)
                         painter.setPen(Qt.PenStyle.NoPen)
                         painter.setBrush(QBrush(col_p))
-                        painter.drawEllipse(hp, rad_p, rad_p)
+                        painter.drawPolygon(arrow_poly)
 
                     render_queue.append((pr_head.depth - 0.008, 3, _draw_particle))
 
