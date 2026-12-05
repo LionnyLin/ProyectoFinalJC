@@ -2,6 +2,12 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
+set "VENV_PY=.venv\Scripts\python.exe"
+if exist "%VENV_PY%" if exist ".venv\.deps_ok" (
+    if /I "%~1"=="--test" goto :run_tests
+    goto :run_app
+)
+
 echo ========================================================
 echo  Preparando ambiente - Simulador Ciudad Bicentenario
 echo ========================================================
@@ -57,8 +63,9 @@ set "VENV_PY=.venv\Scripts\python.exe"
 echo [3/4] Verificando e instalando dependencias ^(PySide6, matplotlib, etc.^)...
 "%VENV_PY%" -c "import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, openpyxl, matplotlib, matplotlib.backends.backend_qtagg, docx, lxml, PIL" >nul 2>&1
 if not errorlevel 1 (
-    echo       Dependencias previas detectadas en .venv ^(PySide6, matplotlib, etc.^). Omitiendo descarga.
-    goto :verify_modules
+    echo       Dependencias previas detectadas en .venv ^(PySide6, matplotlib, etc.^).
+    echo ok> ".venv\.deps_ok"
+    goto :after_verify
 )
 
 echo       Actualizando pip, setuptools y wheel...
@@ -95,7 +102,9 @@ if errorlevel 1 (
     echo [ERROR] Faltan modulos requeridos ^(verifica PySide6 o dependencias^).
     exit /b 1
 )
+echo ok> ".venv\.deps_ok"
 
+:after_verify
 if /I "%~1"=="--test" goto :run_tests
 goto :run_app
 
