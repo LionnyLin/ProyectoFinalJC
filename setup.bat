@@ -96,15 +96,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if /I "%~1"=="--run" goto :run_app
 if /I "%~1"=="--test" goto :run_tests
-
-echo.
-echo [OK] Ambiente listo para ejecutar el programa.
-echo      - Ejecutar GUI:      .venv\Scripts\python.exe main.py
-echo      - Todo en 1 paso:    setup.bat --run
-echo      - Ejecutar pruebas:  setup.bat --test
-exit /b 0
+goto :run_app
 
 :run_app
 echo.
