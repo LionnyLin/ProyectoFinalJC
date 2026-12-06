@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Panel central: franja de telemetría (KPIs), barra de modo cartográfico, NetworkCanvas y reproductor."""
 
 from typing import Dict, Optional

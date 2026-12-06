@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Script de generación de figuras Matplotlib dimensionadas a una columna (3.5 × 2.8 in)."""
 
 import os

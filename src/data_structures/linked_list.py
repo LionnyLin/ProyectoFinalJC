@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Lista doblemente enlazada propia para listas de adyacencia e historial temporal."""
 
 from typing import Callable, Generic, Iterator, Optional, TypeVar

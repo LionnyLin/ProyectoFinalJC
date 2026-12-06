@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Ejecución asíncrona de tareas pesadas en hilos Python con puente Qt seguro."""
 
 from __future__ import annotations

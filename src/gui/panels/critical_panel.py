@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Panel derecho — Pestaña Tuberías Críticas (filtros excluyentes y tabla reactiva)."""
 
 from typing import Dict, List, Optional, Tuple

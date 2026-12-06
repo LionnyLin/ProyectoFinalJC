@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Constructor puro en Python de ecuaciones Word OMML nativas escaladas a 8.5 pt.
 
 No requiere Pandoc ni LaTeX instalados en el equipo de ejecución.

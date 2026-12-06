@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Proyección orbital 3D -> 2D y primitivas QPainter para renderizado hidráulico nativo."""
 
 from dataclasses import dataclass

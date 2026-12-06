@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Generador reproducible de capturas de pantalla para la documentación técnica (PySide6).
 
 Produce 24 capturas en `docs/screenshots/` combinando:

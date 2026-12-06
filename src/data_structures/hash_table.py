@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Tabla hash propia con encadenamiento separado y redimensionamiento dinámico."""
 
 from typing import Any, Generic, Iterator, List, Optional, Tuple, TypeVar

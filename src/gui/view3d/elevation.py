@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Cálculo de cotas hidráulicas z_i, rasante de referencia y malla 10x10 para vista 3D."""
 
 from dataclasses import dataclass, field

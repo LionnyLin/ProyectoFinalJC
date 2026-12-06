@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Algoritmos de búsqueda y consulta sobre alcantarillas, pozos y tuberías."""
 
 from typing import List, Optional, Set, Tuple
