@@ -1009,9 +1009,28 @@ class TestGuiResponsiveAndBehavior(unittest.TestCase):
 
         mf = self.app.max_flow_panel
         self.app.right_tabs.setCurrentWidget(mf)
-        mf.resize(340, 500)
+        deadline = time.monotonic() + 10.0
+        while self.app.is_max_flow_running() and time.monotonic() < deadline:
+            _pump(25)
+        _pump(80)
+        self.assertGreater(mf.table.rowCount(), 0)
+
+        # Ajuste dinámico de altura de la tabla en MaxFlow al aparecer/ocultarse el scrollbar horizontal
+        self.app.resize(1500, 720)
+        _pump(120)
+        self.app.main_splitter.setSizes([270, 470, 760])
+        _pump(80)
+        wide_h = mf.table.height()
+
+        self.app.main_splitter.setSizes([270, 910, 320])
         _pump(80)
         self.assertFalse(mf.lbl_hint.isVisible())
+        narrow_h = mf.table.height()
+        self.assertGreater(narrow_h, wide_h)
+
+        self.app.main_splitter.setSizes([270, 470, 760])
+        _pump(80)
+        self.assertEqual(mf.table.height(), wide_h)
 
         # 4. Render 2D en reproducción con partículas tipo flechita rellena
         self.app._set_step(20)

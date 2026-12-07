@@ -234,6 +234,7 @@ class MaxFlowPanel(QWidget):
         # La aparición del scroll vertical cambia el ancho de la tabla sin redimensionar el panel.
         if obj is self.table and event.type() == QEvent.Type.Resize:
             self._resize_columns()
+            self._fit_table_height()
         # Matplotlib acepta la rueda del ratón; la redirigimos para desplazar toda la pestaña.
         elif obj is self.canvas and event.type() == QEvent.Type.Wheel:
             QApplication.sendEvent(self.scroll_area.verticalScrollBar(), event)
@@ -246,11 +247,19 @@ class MaxFlowPanel(QWidget):
         hdr_h = self.table.horizontalHeader().sizeHint().height()
         hbar = self.table.horizontalScrollBar()
         total_min = sum(min_w for _, _, min_w in self._col_specs)
-        vp_w = self.table.viewport().width()
-        needs_hbar = hbar.isVisible() or (vp_w > 0 and total_min > vp_w)
-        hbar_h = hbar.sizeHint().height() if needs_hbar else 0
         frame = self.table.frameWidth() * 2
-        self.table.setFixedHeight(hdr_h + rows * self.ROW_HEIGHT + hbar_h + frame + 2)
+        table_inner_w = self.table.width() - frame
+        vp_w = self.table.viewport().width()
+        eff_w = table_inner_w if table_inner_w > 0 else vp_w
+        total_col_w = sum(self.table.columnWidth(i) for i in range(self.table.columnCount()))
+        needs_hbar = (
+            (eff_w > 0 and max(total_min, total_col_w) > eff_w)
+            or (eff_w <= 0 and hbar.isVisible())
+        )
+        hbar_h = hbar.sizeHint().height() if needs_hbar else 0
+        new_h = hdr_h + rows * self.ROW_HEIGHT + hbar_h + frame + 2
+        if self.table.minimumHeight() != new_h or self.table.maximumHeight() != new_h:
+            self.table.setFixedHeight(new_h)
 
     def _update_hint_visibility(self) -> None:
         req_w = (
@@ -262,7 +271,10 @@ class MaxFlowPanel(QWidget):
         self.lbl_hint.setVisible(self._hint_allowed and self.width() >= req_w)
 
     def _resize_columns(self) -> None:
-        avail_w = max(220, self.table.viewport().width())
+        frame = self.table.frameWidth() * 2
+        table_inner_w = self.table.width() - frame
+        vp_w = self.table.viewport().width()
+        avail_w = max(220, table_inner_w if table_inner_w > 0 else vp_w)
         total_min = sum(min_w for _, _, min_w in self._col_specs)
         extra = max(0, avail_w - total_min)
         for col_i, (_, _, min_w) in enumerate(self._col_specs):
@@ -273,6 +285,7 @@ class MaxFlowPanel(QWidget):
         super().resizeEvent(event)
         self._update_hint_visibility()
         self._resize_columns()
+        self._fit_table_height()
         if not self.canvas.is_resizing() and self.width() >= 180 and self.height() >= 180:
             self._resize_timer.start()
 

@@ -253,13 +253,6 @@ class CriticalPipesPanel(QWidget):
             )
             self.lbl_crit_count.setText(f"{len(ranked)} reg.")
 
-            short_estado = {
-                "Baja utilización": "Baja",
-                "Utilización moderada": "Moderada",
-                "Utilización alta": "Alta",
-                "Cercana a la capacidad máxima": "Cercana máx.",
-                "Capacidad excedida": "Cap. excedida",
-            }
             wide_estado = {
                 "Baja utilización": "Baja util.",
                 "Utilización moderada": "Moderada",
