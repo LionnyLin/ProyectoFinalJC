@@ -1,6 +1,9 @@
 # Documento Técnico — Simulación y Visualización del Flujo en la Red de Alcantarillado de Ciudad Bicentenario
 
+**Institución y Programa:** Universidad de Cartagena — Ingeniería de Sistemas  
 **Asignatura:** Estructuras de Datos  
+**Docente:** Juan Carlos García Ojeda  
+**Autores:** Lionny Lin Li, María Alejandra Ramos Naizir, Daniel Esteban Borre Caro  
 **Caso de estudio:** Macroproyecto Ciudad Bicentenario, Cartagena de Indias (Descarga final: PTAR Punta Canoa, Nodo `31`)  
 **Lenguaje y GUI:** Python 3.11+ + PySide6 + Matplotlib (`QPainter` 2D/3D nativo)
 

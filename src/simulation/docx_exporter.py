@@ -503,13 +503,21 @@ def generate_technical_document_docx(
     rt.font.color.rgb = PLUM_RGB
 
     p_sub = doc.add_paragraph()
-    p_sub.paragraph_format.space_after = Pt(5)
+    p_sub.paragraph_format.space_after = Pt(2)
     rs = p_sub.add_run(
-        "Documento Técnico Definitivo · Asignatura: Estructuras de Datos · Caso: Cartagena de Indias (PTAR Punta Canoa)"
+        "Universidad de Cartagena · Ingeniería de Sistemas · Asignatura: Estructuras de Datos · Docente: Juan Carlos García Ojeda"
     )
     rs.italic = True
     rs.font.size = Pt(8.2)
     rs.font.color.rgb = MUTED_RGB
+
+    p_auth = doc.add_paragraph()
+    p_auth.paragraph_format.space_after = Pt(5)
+    ra = p_auth.add_run(
+        "Autores: Lionny Lin Li · María Alejandra Ramos Naizir · Daniel Esteban Borre Caro · Caso: Ciudad Bicentenario (PTAR Punta Canoa)"
+    )
+    ra.font.size = Pt(7.8)
+    ra.font.color.rgb = MUTED_RGB
 
     _add_heading_1(doc, "Resumen")
     _add_body(
@@ -953,7 +961,7 @@ def generate_technical_document_docx(
     _add_bullet(doc, "Con admisión local al 120 % en entradas (0.59427 m³/s) y reparto por capacidad, los 10 tramos fuente y los cuellos internos (P25, P3, P23, P28) alcanzan el tope de saturación estabilizando la PTAR en 0.3078 m³/s.")
     _add_bullet(doc, "La arquitectura propia sin librerías externas de grafos permite auditar cada operación y ejecutar 90 pasos con sub-pasos continuos en menos de 90 ms.")
     _add_bullet(doc, "Limitación: el modelo no resuelve ecuaciones hidrodinámicas de Saint-Venant ni lámina libre; representa una abstracción volumétrica académica.")
-    _add_bullet(doc, "Universidad Tecnológica de Bolívar. Guía del Proyecto Final: Simulación y visualización del flujo en la red de alcantarillado de Ciudad Bicentenario. 2026.", "Ref. 1: ")
+    _add_bullet(doc, "Universidad de Cartagena — Ingeniería de Sistemas (Docente: Juan Carlos García Ojeda). Guía del Proyecto Final: Simulación y visualización del comportamiento del flujo en la red de alcantarillado de Ciudad Bicentenario. 2026.", "Ref. 1: ")
     _add_bullet(doc, "Fundación Mario Santo Domingo & UTB. Plano M-07B Infraestructura de Servicios Públicos — Red Alcantarillado Macroproyecto Ciudad del Bicentenario. 2012.", "Ref. 2: ")
     _add_bullet(doc, "Cormen, T. H., Leiserson, C. E., Rivest, R. L., & Stein, C. Introduction to Algorithms (4th ed.). MIT Press, 2022.", "Ref. 3: ")
     _add_bullet(doc, "Chow, V. T., Maidment, D. R., & Mays, L. W. Hidrología Aplicada. McGraw-Hill.", "Ref. 4: ")
