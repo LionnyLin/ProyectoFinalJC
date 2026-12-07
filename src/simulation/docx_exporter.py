@@ -5,25 +5,31 @@
 
 """Generador puro en Python de reportes y documentos técnicos en Word (.docx).
 
+Identidad visual: *Lámina Cartográfica de Archivo Hidráulico* (``src/gui/theme.py``):
+grafito/carbón para cabeceras, vitela cálida para tarjetas y filas alternas, plata
+mineral para filetes finos y azul pizarra como acento institucional.
+
 Cumple estrictamente:
 - Diseño continuo a dos columnas en todo el documento (incluidos Bibliografía y Anexos A-D).
 - Ecuaciones nativas Word OMML centradas y escaladas a 8.5 pt (sin bloques multilínea).
-- Tablas con encabezados y celdas exclusivamente en texto plano (cero OMML y cero '$').
+- Tablas (incluidas tarjetas y banners) con texto plano exclusivamente (cero OMML y cero '$').
 - Figuras Python/Matplotlib dimensionadas a una columna (3.5 x 2.8 in).
+- Encabezado y pie discretos con numeración automática ``Pág. X / Y`` (campos PAGE/NUMPAGES).
 - Cero dependencias de Pandoc en tiempo de ejecución.
 """
 
 from datetime import datetime
 import os
+import re
 import tempfile
-from typing import Iterable, List, Optional, Sequence
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Pt, RGBColor, Twips
 
 from src.algorithms.analysis import rank_critical_pipes
 from src.io.data_loader import NetworkDataset
@@ -40,25 +46,137 @@ def _pipe_sort_key(pipe) -> tuple:
         return (0, int(pid[1:]), pid)
     return (1, 0, pid)
 
-PLUM_HEX = "3B153A"
-ZEBRA_HEX = "F6EEF6"
-BORDER_HEX = "C9B3C8"
-TEXT_DARK = RGBColor(0x1E, 0x1B, 0x24)
-PLUM_RGB = RGBColor(0x3B, 0x15, 0x3A)
-MUTED_RGB = RGBColor(0x5A, 0x4A, 0x59)
+
+# ── Paleta oficial "Lámina Cartográfica de Archivo Hidráulico" (src/gui/theme.py) ──
+CHARCOAL_HEX = "2D3238"      # cabeceras / banner
+GRAPHITE_HEX = "4A4A4A"      # PALETTE_GRAPHITE
+SLATE_HEX = "6D8196"         # PALETTE_SLATE (acento institucional)
+SLATE_DEEP_HEX = "495B6E"    # ACCENT_TEXT_ON_LIGHT
+SLATE_LIGHT_HEX = "8FA9C2"   # pizarra claro sobre oscuro
+IVORY_HEX = "FFFFE3"         # PALETTE_IVORY
+VELLUM_HEX = "F9F9EA"        # vitela clara
+SUBTLE_HEX = "F2F2D5"        # PAPER_SUBTLE
+SILVER_HEX = "CBCBCB"        # PALETTE_SILVER
+INK_HEX = "2B3036"           # tinta de cuerpo
+MUTED_HEX = "5A6570"         # INK_MUTED
+# Escala oficial RF07
+RF07_HEX = ("22C55E", "EAB308", "F97316", "EF4444", "991B1B")
+
+# Alias retrocompatibles
+ZEBRA_HEX = VELLUM_HEX
+BORDER_HEX = SILVER_HEX
+
+
+def _rgb(hex_str: str) -> RGBColor:
+    return RGBColor.from_string(hex_str.upper())
+
+
+TEXT_DARK = _rgb(INK_HEX)
+CHARCOAL_RGB = _rgb(CHARCOAL_HEX)
+SLATE_DEEP_RGB = _rgb(SLATE_DEEP_HEX)
+SLATE_LIGHT_RGB = _rgb(SLATE_LIGHT_HEX)
+IVORY_RGB = _rgb(IVORY_HEX)
+MUTED_RGB = _rgb(MUTED_HEX)
+
+BODY_FONT = "Calibri"
+COLUMN_WIDTH_IN = 3.55          # (8.5 - 2*0.55 - 0.30) / 2
+FIGURE_WIDTH_IN = 3.36
+
+TEST_COUNT = 57
+AUTHORS = "Lionny Lin Li · María Alejandra Ramos Naizir · Daniel Esteban Borre Caro"
+DOCENTE = "Juan Carlos García Ojeda"
+
+# ── Utilidades XML con orden de esquema OOXML ──
+_PPR_ORDER = (
+    "pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers "
+    "pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE "
+    "autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents "
+    "suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle "
+    "rPr sectPr pPrChange"
+).split()
+_RPR_ORDER = (
+    "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof "
+    "snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd "
+    "fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath"
+).split()
+_TCPR_ORDER = (
+    "cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText "
+    "vAlign hideMark"
+).split()
+_TBLPR_ORDER = (
+    "tblStyle tblpPr tblOverlap bidiVisual tblStyleRowBandSize tblStyleColBandSize tblW jc "
+    "tblCellSpacing tblInd tblBorders shd tblLayout tblCellMar tblLook"
+).split()
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _set_child(parent, child, order: Sequence[str]) -> None:
+    """Inserta ``child`` en ``parent`` respetando el orden de esquema y reemplazando duplicados."""
+    name = _local(child.tag)
+    for existing in list(parent):
+        if _local(existing.tag) == name:
+            parent.remove(existing)
+    idx = order.index(name) if name in order else len(order)
+    for pos, existing in enumerate(list(parent)):
+        ename = _local(existing.tag)
+        if ename in order and order.index(ename) > idx:
+            parent.insert(pos, child)
+            return
+    parent.append(child)
+
+
+def _para_borders(p, **sides: Optional[Tuple[str, int, int]]) -> None:
+    """Bordes de párrafo: lado=(color_hex, sz_octavos_pt, space_pt)."""
+    inner = ""
+    for side in ("top", "left", "bottom", "right"):
+        spec = sides.get(side)
+        if spec:
+            color, sz, space = spec
+            inner += f'<w:{side} w:val="single" w:sz="{sz}" w:space="{space}" w:color="{color}"/>'
+    if inner:
+        _set_child(p._p.get_or_add_pPr(), parse_xml(f'<w:pBdr {nsdecls("w")}>{inner}</w:pBdr>'), _PPR_ORDER)
+
+
+def _para_shading(p, fill_hex: str) -> None:
+    _set_child(
+        p._p.get_or_add_pPr(),
+        parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{fill_hex}"/>'),
+        _PPR_ORDER,
+    )
+
+
+def _style_run(run, size: float, color: Optional[RGBColor] = None, bold: bool = False,
+               italic: bool = False, font: str = BODY_FONT, spacing_pt: Optional[float] = None) -> None:
+    run.font.name = font
+    run.font.size = Pt(size)
+    run.bold = bold
+    run.italic = italic
+    if color is not None:
+        run.font.color.rgb = color
+    if spacing_pt is not None:
+        _set_child(
+            run._r.get_or_add_rPr(),
+            parse_xml(f'<w:spacing {nsdecls("w")} w:val="{int(spacing_pt * 20)}"/>'),
+            _RPR_ORDER,
+        )
 
 
 def _configure_two_column_document() -> Document:
-    """Crea un Document configurado en hoja Carta con diseño continuo a dos columnas."""
+    """Crea un Document en hoja Carta, diseño continuo a dos columnas, encabezado/pie y estilos."""
     doc = Document()
 
     sec = doc.sections[0]
     sec.page_width = Inches(8.5)
     sec.page_height = Inches(11.0)
-    sec.top_margin = Inches(0.60)
-    sec.bottom_margin = Inches(0.60)
+    sec.top_margin = Inches(0.72)
+    sec.bottom_margin = Inches(0.70)
     sec.left_margin = Inches(0.55)
     sec.right_margin = Inches(0.55)
+    sec.header_distance = Inches(0.34)
+    sec.footer_distance = Inches(0.32)
 
     sect_pr = sec._sectPr
     cols = sect_pr.find(qn("w:cols"))
@@ -70,100 +188,278 @@ def _configure_two_column_document() -> Document:
     cols.set(qn("w:equalWidth"), "1")
 
     normal = doc.styles["Normal"]
-    normal.font.name = "Calibri"
+    normal.font.name = BODY_FONT
     normal.font.size = Pt(9.0)
     normal.font.color.rgb = TEXT_DARK
     normal.paragraph_format.space_before = Pt(0)
     normal.paragraph_format.space_after = Pt(3.5)
-    normal.paragraph_format.line_spacing = 1.08
+    normal.paragraph_format.line_spacing = 1.10
+    normal.paragraph_format.widow_control = True
+    _set_child(
+        normal.element.get_or_add_rPr(),
+        parse_xml(f'<w:lang {nsdecls("w")} w:val="es-CO" w:eastAsia="es-CO"/>'),
+        _RPR_ORDER,
+    )
+
+    for style_name in ("Heading 1", "Heading 2"):
+        st = doc.styles[style_name]
+        st.font.name = BODY_FONT
+        st.font.bold = True
+        st.font.color.rgb = CHARCOAL_RGB if style_name == "Heading 1" else SLATE_DEEP_RGB
+        st.paragraph_format.keep_with_next = True
+        st.paragraph_format.keep_together = True
+        st.paragraph_format.space_after = Pt(3)
+        rf = st.element.rPr.find(qn("w:rFonts"))
+        if rf is not None:
+            for attr in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+                rf.attrib.pop(qn(f"w:{attr}"), None)
 
     return doc
 
 
+# ── Encabezado y pie de página ──
+def _add_field(paragraph, instr: str, placeholder: str, size: float, color: RGBColor, bold: bool = True) -> None:
+    def _fld(kind: str):
+        r = paragraph.add_run()
+        _style_run(r, size, color, bold=bold)
+        fc = OxmlElement("w:fldChar")
+        fc.set(qn("w:fldCharType"), kind)
+        r._r.append(fc)
+        return r
+
+    _fld("begin")
+    r_instr = paragraph.add_run()
+    _style_run(r_instr, size, color, bold=bold)
+    it = OxmlElement("w:instrText")
+    it.set(qn("xml:space"), "preserve")
+    it.text = f" {instr} "
+    r_instr._r.append(it)
+    _fld("separate")
+    r_val = paragraph.add_run(placeholder)
+    _style_run(r_val, size, color, bold=bold)
+    _fld("end")
+
+
+def _prepare_hf_paragraph(p) -> None:
+    ts = p.paragraph_format.tab_stops
+    ts.add_tab_stop(Twips(4680), WD_TAB_ALIGNMENT.CLEAR)
+    ts.add_tab_stop(Twips(9360), WD_TAB_ALIGNMENT.CLEAR)
+    ts.add_tab_stop(Inches(7.40), WD_TAB_ALIGNMENT.RIGHT)
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(0)
+
+
+def _configure_header_footer(doc: Document, short_title: str) -> None:
+    """Encabezado/pie discretos (ocultos en la portada) con filete fino y 'Pág. X / Y'."""
+    sec = doc.sections[0]
+    sec.different_first_page_header_footer = True
+
+    # La primera página queda limpia (portada editorial)
+    sec.first_page_header.is_linked_to_previous = False
+    sec.first_page_footer.is_linked_to_previous = False
+
+    hp = sec.header.paragraphs[0]
+    hp.text = ""
+    _prepare_hf_paragraph(hp)
+    _para_borders(hp, bottom=(SILVER_HEX, 4, 3))
+    r = hp.add_run(short_title.upper())
+    _style_run(r, 6.8, MUTED_RGB, bold=True, spacing_pt=0.5)
+    hp.add_run("\t")
+    r2 = hp.add_run("Ciudad Bicentenario · PTAR Punta Canoa")
+    _style_run(r2, 6.8, SLATE_DEEP_RGB)
+
+    fp = sec.footer.paragraphs[0]
+    fp.text = ""
+    _prepare_hf_paragraph(fp)
+    _para_borders(fp, top=(SLATE_HEX, 6, 3))
+    r3 = fp.add_run("Universidad de Cartagena · Ingeniería de Sistemas · Estructuras de Datos")
+    _style_run(r3, 6.8, MUTED_RGB)
+    fp.add_run("\t")
+    r4 = fp.add_run("Pág. ")
+    _style_run(r4, 7.2, SLATE_DEEP_RGB, bold=True)
+    _add_field(fp, "PAGE", "1", 7.2, SLATE_DEEP_RGB)
+    r5 = fp.add_run(" / ")
+    _style_run(r5, 7.2, SLATE_DEEP_RGB, bold=True)
+    _add_field(fp, "NUMPAGES", "1", 7.2, SLATE_DEEP_RGB)
+
+
+def _set_core_properties(doc: Document, title: str, subject: str) -> None:
+    cp = doc.core_properties
+    cp.title = title
+    cp.subject = subject
+    cp.author = AUTHORS.replace(" · ", "; ")
+    cp.keywords = "Ciudad Bicentenario; alcantarillado; Ford-Fulkerson; grafos; simulación"
+    cp.language = "es-CO"
+    cp.comments = "Universidad de Cartagena · Ingeniería de Sistemas · Estructuras de Datos"
+
+
+# ── Títulos y texto ──
 def _add_heading_1(doc: Document, text: str) -> None:
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(8)
-    p.paragraph_format.space_after = Pt(3)
+    p = doc.add_paragraph(style="Heading 1")
+    p.paragraph_format.space_before = Pt(10)
+    p.paragraph_format.space_after = Pt(4)
     p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
     r = p.add_run(text)
-    r.bold = True
-    r.font.size = Pt(10.5)
-    r.font.color.rgb = PLUM_RGB
-    # Línea inferior sutil bajo el título de sección
-    pPr = p._p.get_or_add_pPr()
-    pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="6" w:space="2" w:color="{PLUM_HEX}"/></w:pBdr>')
-    pPr.append(pBdr)
+    _style_run(r, 11.0, CHARCOAL_RGB, bold=True)
+    _para_borders(p, bottom=(SLATE_HEX, 10, 2))
 
 
 def _add_heading_2(doc: Document, text: str) -> None:
-    p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(6)
-    p.paragraph_format.space_after = Pt(2)
+    p = doc.add_paragraph(style="Heading 2")
+    p.paragraph_format.space_before = Pt(7)
+    p.paragraph_format.space_after = Pt(2.5)
     p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
     r = p.add_run(text)
-    r.bold = True
-    r.font.size = Pt(9.5)
-    r.font.color.rgb = PLUM_RGB
+    _style_run(r, 9.6, SLATE_DEEP_RGB, bold=True)
 
 
 def _add_body(doc: Document, text: str, bold_prefix: str = "") -> None:
     p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT  # sin justificar: evita "ríos" con rutas e identificadores largos
     if bold_prefix:
         rb = p.add_run(bold_prefix)
-        rb.bold = True
-        rb.font.size = Pt(9.0)
+        _style_run(rb, 9.0, SLATE_DEEP_RGB, bold=True)
     r = p.add_run(text)
-    r.font.size = Pt(9.0)
+    _style_run(r, 9.0, TEXT_DARK)
 
 
 def _add_bullet(doc: Document, text: str, bold_prefix: str = "") -> None:
     p = doc.add_paragraph(style="List Bullet")
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
     p.paragraph_format.space_before = Pt(0)
-    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.space_after = Pt(2.2)
     if bold_prefix:
         rb = p.add_run(bold_prefix)
-        rb.bold = True
-        rb.font.size = Pt(8.8)
+        _style_run(rb, 8.8, SLATE_DEEP_RGB, bold=True)
     r = p.add_run(text)
-    r.font.size = Pt(8.8)
+    _style_run(r, 8.8, TEXT_DARK)
 
 
+def _add_equation(doc: Document, key: str, number: str) -> None:
+    """Ecuación OMML nativa (8.5 pt, centrada) sobre un bloque de vitela con filete pizarra."""
+    p = add_omml_equation(doc, key, number)
+    p.paragraph_format.space_before = Pt(2)
+    p.paragraph_format.space_after = Pt(2)
+    p.paragraph_format.keep_together = True
+    _para_borders(p, left=(SLATE_HEX, 18, 4))
+    _para_shading(p, VELLUM_HEX)
+    for run in p.runs:  # numeración "(n)" en pizarra profundo
+        run.font.color.rgb = SLATE_DEEP_RGB
+        run.bold = True
+
+
+# ── Tablas ──
 def _sanitize_plain_cell(val: object) -> str:
     """Garantiza texto plano puro sin delimitadores LaTeX '$' en celdas de tabla."""
     return str(val).replace("$", "").strip()
 
 
 def _set_cell_shading(cell, fill_hex: str) -> None:
-    tc_pr = cell._tc.get_or_add_tcPr()
-    shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
-    tc_pr.append(shd)
-
-
-def _set_cell_margins(cell, top: int = 40, bottom: int = 40, left: int = 60, right: int = 60) -> None:
-    tc_pr = cell._tc.get_or_add_tcPr()
-    tc_mar = parse_xml(
-        f'<w:tcMar {nsdecls("w")}>'
-        f'<w:top w:w="{top}" w:type="dxa"/>'
-        f'<w:bottom w:w="{bottom}" w:type="dxa"/>'
-        f'<w:left w:w="{left}" w:type="dxa"/>'
-        f'<w:right w:w="{right}" w:type="dxa"/>'
-        "</w:tcMar>"
+    _set_child(
+        cell._tc.get_or_add_tcPr(),
+        parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{fill_hex}"/>'),
+        _TCPR_ORDER,
     )
-    tc_pr.append(tc_mar)
 
 
-def _set_table_borders(table) -> None:
+def _set_cell_margins(cell, top: int = 50, bottom: int = 50, left: int = 80, right: int = 80) -> None:
+    _set_child(
+        cell._tc.get_or_add_tcPr(),
+        parse_xml(
+            f'<w:tcMar {nsdecls("w")}>'
+            f'<w:top w:w="{top}" w:type="dxa"/>'
+            f'<w:left w:w="{left}" w:type="dxa"/>'
+            f'<w:bottom w:w="{bottom}" w:type="dxa"/>'
+            f'<w:right w:w="{right}" w:type="dxa"/>'
+            "</w:tcMar>"
+        ),
+        _TCPR_ORDER,
+    )
+
+
+def _set_cell_borders(cell, **sides: Optional[Tuple[str, int]]) -> None:
+    """Bordes de celda: lado=(color_hex, sz) o lado=None para 'nil'."""
+    inner = ""
+    for side in ("top", "left", "bottom", "right"):
+        if side in sides:
+            spec = sides[side]
+            if spec is None:
+                inner += f'<w:{side} w:val="nil"/>'
+            else:
+                inner += f'<w:{side} w:val="single" w:sz="{spec[1]}" w:space="0" w:color="{spec[0]}"/>'
+    _set_child(cell._tc.get_or_add_tcPr(), parse_xml(f'<w:tcBorders {nsdecls("w")}>{inner}</w:tcBorders>'), _TCPR_ORDER)
+
+
+def _set_cell_valign(cell, val: str = "center") -> None:
+    _set_child(cell._tc.get_or_add_tcPr(), parse_xml(f'<w:vAlign {nsdecls("w")} w:val="{val}"/>'), _TCPR_ORDER)
+
+
+def _set_table_borders(table, inside_v: Optional[Tuple[str, int]] = None) -> None:
+    iv = (
+        f'<w:insideV w:val="single" w:sz="{inside_v[1]}" w:space="0" w:color="{inside_v[0]}"/>'
+        if inside_v
+        else '<w:insideV w:val="nil"/>'
+    )
+    _set_child(
+        table._tbl.tblPr,
+        parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            f'<w:top w:val="single" w:sz="8" w:space="0" w:color="{CHARCOAL_HEX}"/>'
+            '<w:left w:val="nil"/>'
+            f'<w:bottom w:val="single" w:sz="8" w:space="0" w:color="{CHARCOAL_HEX}"/>'
+            '<w:right w:val="nil"/>'
+            f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{SILVER_HEX}"/>'
+            f"{iv}"
+            "</w:tblBorders>"
+        ),
+        _TBLPR_ORDER,
+    )
+
+
+def _fix_table_geometry(table, col_widths_in: Sequence[float]) -> None:
+    """Ancho fijo exacto (tblW + tblGrid + tcW) y tabla alineada al borde de columna."""
+    total_dxa = int(round(sum(col_widths_in) * 1440))
     tbl_pr = table._tbl.tblPr
-    borders = parse_xml(
-        f'<w:tblBorders {nsdecls("w")}>'
-        f'<w:top w:val="single" w:sz="6" w:space="0" w:color="{PLUM_HEX}"/>'
-        f'<w:bottom w:val="single" w:sz="6" w:space="0" w:color="{PLUM_HEX}"/>'
-        f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{BORDER_HEX}"/>'
-        '<w:left w:val="none"/><w:right w:val="none"/><w:insideV w:val="none"/>'
-        "</w:tblBorders>"
-    )
-    tbl_pr.append(borders)
+    _set_child(tbl_pr, parse_xml(f'<w:tblW {nsdecls("w")} w:w="{total_dxa}" w:type="dxa"/>'), _TBLPR_ORDER)
+    _set_child(tbl_pr, parse_xml(f'<w:tblInd {nsdecls("w")} w:w="0" w:type="dxa"/>'), _TBLPR_ORDER)
+    _set_child(tbl_pr, parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'), _TBLPR_ORDER)
+    for idx, w_in in enumerate(col_widths_in):
+        table.columns[idx].width = Inches(w_in)
+        for cell in table.columns[idx].cells:
+            cell.width = Inches(w_in)
+
+
+def _row_flags(row, header: bool = False, cant_split: bool = True) -> None:
+    tr_pr = row._tr.get_or_add_trPr()
+    if cant_split:
+        tr_pr.append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+    if header:
+        tr_pr.append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
+
+
+_NUMERIC_RE = re.compile(r"^[-+]?[\d.,]+(?:[eE][-+]?\d+)?\s*%?$")
+
+
+def _is_numeric_text(text: str) -> bool:
+    return bool(_NUMERIC_RE.match(text.strip())) if text.strip() else False
+
+
+_FMAX_STATE_HEX = {
+    "Sin flujo": None,
+    "Carga baja": RF07_HEX[0],
+    "Carga moderada": RF07_HEX[1],
+    "Carga alta": RF07_HEX[2],
+    "Cercano / cuello local": RF07_HEX[3],
+    "Sobrecarga parcial": RF07_HEX[4],
+    "Rebose total (tope)": RF07_HEX[4],
+}
+
+
+def _fmax_state_hex(state_label: str) -> Optional[str]:
+    """Color oficial RF07 asociado a la etiqueta de estado del estimador por % de F_max."""
+    return _FMAX_STATE_HEX.get(state_label)
 
 
 def _add_plain_table(
@@ -172,68 +468,237 @@ def _add_plain_table(
     rows: Iterable[Sequence[object]],
     col_widths_in: Sequence[float],
     font_pt: float = 7.2,
+    keep_together: Optional[bool] = None,
+    state_col: Optional[int] = None,
+    state_hex: Optional[Sequence[Optional[str]]] = None,
 ) -> None:
-    """Agrega una tabla compacta de una columna con encabezados exclusivamente en texto plano."""
-    rows_list = list(rows)
-    table = doc.add_table(rows=1 + len(rows_list), cols=len(headers))
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    """Tabla editorial compacta: cabecera grafito, filas vitela alternas y texto plano exclusivo."""
+    rows_list = [[_sanitize_plain_cell(v) for v in r] for r in rows]
+    ncols = len(headers)
+    table = doc.add_table(rows=1 + len(rows_list), cols=ncols)
+    table.alignment = WD_TABLE_ALIGNMENT.LEFT
     table.autofit = False
     _set_table_borders(table)
+    _fix_table_geometry(table, col_widths_in)
+    if keep_together is None:
+        keep_together = len(rows_list) <= 16
 
-    # Encabezados en texto plano
-    hdr_cells = table.rows[0].cells
-    tr_pr = table.rows[0]._tr.get_or_add_trPr()
-    tr_pr.append(parse_xml(f'<w:tblHeader {nsdecls("w")}/>'))
+    center_first = bool(rows_list) and max(len(r[0]) for r in rows_list) <= 6
+    numeric_cols = {
+        c for c in range(1, ncols)
+        if rows_list and all(_is_numeric_text(r[c]) for r in rows_list)
+    }
 
+    _row_flags(table.rows[0], header=True)
     for idx, h_text in enumerate(headers):
-        cell = hdr_cells[idx]
-        cell.width = Inches(col_widths_in[idx])
-        _set_cell_shading(cell, PLUM_HEX)
-        _set_cell_margins(cell)
+        cell = table.rows[0].cells[idx]
+        _set_cell_shading(cell, CHARCOAL_HEX)
+        _set_cell_margins(cell, top=55, bottom=55)
+        _set_cell_borders(cell, bottom=(SLATE_HEX, 12))
+        _set_cell_valign(cell, "center")
         p = cell.paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if idx == 0 else WD_ALIGN_PARAGRAPH.LEFT
+        if idx == 0:
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER if center_first else WD_ALIGN_PARAGRAPH.LEFT
+        elif idx in numeric_cols:
+            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        else:
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.keep_with_next = True
         run = p.add_run(_sanitize_plain_cell(h_text))
-        run.bold = True
-        run.font.size = Pt(font_pt)
-        run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        _style_run(run, font_pt, IVORY_RGB, bold=True)
 
+    last = len(rows_list)
     for r_idx, row_vals in enumerate(rows_list, start=1):
+        _row_flags(table.rows[r_idx])
         cells = table.rows[r_idx].cells
         for c_idx, val in enumerate(row_vals):
             cell = cells[c_idx]
-            cell.width = Inches(col_widths_in[c_idx])
             if r_idx % 2 == 0:
-                _set_cell_shading(cell, ZEBRA_HEX)
+                _set_cell_shading(cell, VELLUM_HEX)
             _set_cell_margins(cell)
+            _set_cell_valign(cell, "center")
             p = cell.paragraphs[0]
+            if c_idx == 0:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER if center_first else WD_ALIGN_PARAGRAPH.LEFT
+            elif c_idx in numeric_cols:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            run = p.add_run(_sanitize_plain_cell(val))
-            run.font.size = Pt(font_pt)
+            if keep_together and r_idx < last:
+                p.paragraph_format.keep_with_next = True
+            if state_col is not None and c_idx == state_col and state_hex is not None:
+                col_hex = state_hex[r_idx - 1]
+                if col_hex:
+                    mk = p.add_run("● ")
+                    _style_run(mk, font_pt, _rgb(col_hex))
+            run = p.add_run(val)
+            _style_run(run, font_pt, TEXT_DARK, bold=(c_idx == 0))
 
     spacer = doc.add_paragraph()
     spacer.paragraph_format.space_before = Pt(0)
     spacer.paragraph_format.space_after = Pt(3)
+    for r in spacer.runs:
+        r.font.size = Pt(4)
+
+
+def _new_card_table(doc: Document, col_widths_in: Sequence[float], rows: int = 1):
+    table = doc.add_table(rows=rows, cols=len(col_widths_in))
+    table.alignment = WD_TABLE_ALIGNMENT.LEFT
+    table.autofit = False
+    _fix_table_geometry(table, col_widths_in)
+    _set_child(
+        table._tbl.tblPr,
+        parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/>'
+            '<w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>'
+            "</w:tblBorders>"
+        ),
+        _TBLPR_ORDER,
+    )
+    return table
+
+
+def _tight_spacer(doc: Document, after_pt: float = 4.0) -> None:
+    sp = doc.add_paragraph()
+    sp.paragraph_format.space_before = Pt(0)
+    sp.paragraph_format.space_after = Pt(0)
+    sp.paragraph_format.line_spacing = Pt(after_pt)
+    r = sp.add_run("")
+    r.font.size = Pt(2)
+
+
+def _cell_text(cell, text: str, size: float, color: RGBColor, bold: bool = False,
+               italic: bool = False, align=WD_ALIGN_PARAGRAPH.LEFT, first: bool = True,
+               after_pt: float = 0.0, spacing_pt: Optional[float] = None, keep_next: bool = False):
+    p = cell.paragraphs[0] if first else cell.add_paragraph()
+    p.alignment = align
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(after_pt)
+    p.paragraph_format.keep_with_next = keep_next
+    r = p.add_run(_sanitize_plain_cell(text))
+    _style_run(r, size, color, bold=bold, italic=italic, spacing_pt=spacing_pt)
+    return p
+
+
+def _add_title_banner(
+    doc: Document,
+    eyebrow: str,
+    title: str,
+    subtitle: str,
+    meta_rows: Sequence[Tuple[str, str]],
+    kpis: Sequence[Tuple[str, str]] = (),
+) -> None:
+    """Cabecera editorial: banner grafito con franja pizarra, tira de metadatos y tarjetas KPI."""
+    stripe_w = 0.10
+    table = _new_card_table(doc, (stripe_w, COLUMN_WIDTH_IN - stripe_w))
+    _row_flags(table.rows[0])
+    stripe, body = table.rows[0].cells
+    _set_cell_shading(stripe, SLATE_HEX)
+    _set_cell_shading(body, CHARCOAL_HEX)
+    _set_cell_margins(stripe, 0, 0, 0, 0)
+    _set_cell_margins(body, top=150, bottom=140, left=170, right=150)
+    _cell_text(body, eyebrow, 6.6, SLATE_LIGHT_RGB, bold=True, after_pt=4, spacing_pt=0.7, keep_next=True)
+    _cell_text(body, title, 13.0, IVORY_RGB, bold=True, first=False, after_pt=4, keep_next=True)
+    _cell_text(body, subtitle, 7.8, _rgb("EFEFD2"), first=False, after_pt=0)
+
+    if meta_rows:
+        table_m = _new_card_table(doc, (stripe_w * 0.6, 0.78, COLUMN_WIDTH_IN - stripe_w * 0.6 - 0.78), rows=len(meta_rows))
+        for i, (label, value) in enumerate(meta_rows):
+            row = table_m.rows[i]
+            _row_flags(row)
+            c0, c1, c2 = row.cells
+            for c in (c0, c1, c2):
+                _set_cell_shading(c, VELLUM_HEX)
+                _set_cell_valign(c, "center")
+                _set_cell_borders(c, bottom=(SILVER_HEX, 4) if i < len(meta_rows) - 1 else (SLATE_HEX, 8))
+            _set_cell_borders(c0, left=None, bottom=(SILVER_HEX, 4) if i < len(meta_rows) - 1 else (SLATE_HEX, 8))
+            _set_cell_shading(c0, SLATE_HEX)
+            _set_cell_margins(c0, 0, 0, 0, 0)
+            _set_cell_margins(c1, top=40, bottom=40, left=110, right=40)
+            _set_cell_margins(c2, top=40, bottom=40, left=40, right=80)
+            _cell_text(c1, label.upper(), 6.2, SLATE_DEEP_RGB, bold=True, spacing_pt=0.4)
+            _cell_text(c2, value, 7.6, TEXT_DARK)
+    _tight_spacer(doc, 5.0)
+
+    if kpis:
+        _add_kpi_cards(doc, kpis)
+
+
+def _add_kpi_cards(doc: Document, kpis: Sequence[Tuple[str, str]]) -> None:
+    """Tarjetas KPI en vitela con filete superior pizarra (tabla de texto plano)."""
+    n = len(kpis)
+    table = _new_card_table(doc, [COLUMN_WIDTH_IN / n] * n)
+    _set_child(
+        table._tbl.tblPr,
+        parse_xml(
+            f'<w:tblBorders {nsdecls("w")}>'
+            '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/>'
+            '<w:insideH w:val="nil"/>'
+            '<w:insideV w:val="single" w:sz="24" w:space="0" w:color="FFFFFF"/>'
+            "</w:tblBorders>"
+        ),
+        _TBLPR_ORDER,
+    )
+    _row_flags(table.rows[0])
+    for idx, (value, label) in enumerate(kpis):
+        cell = table.rows[0].cells[idx]
+        _set_cell_shading(cell, VELLUM_HEX)
+        _set_cell_margins(cell, top=70, bottom=70, left=90, right=60)
+        _set_cell_borders(cell, top=(SLATE_HEX, 18), bottom=(SILVER_HEX, 4))
+        _cell_text(cell, value, 11.0, CHARCOAL_RGB, bold=True, after_pt=1)
+        _cell_text(cell, label, 6.4, MUTED_RGB, first=False)
+    _tight_spacer(doc, 6.0)
+
+
+def _add_callout(doc: Document, title: str, text: str, allow_split: bool = True) -> None:
+    """Tarjeta de vitela con filete izquierdo pizarra para resúmenes y mensajes clave."""
+    table = _new_card_table(doc, (COLUMN_WIDTH_IN,))
+    if not allow_split:
+        _row_flags(table.rows[0])
+    cell = table.rows[0].cells[0]
+    _set_cell_shading(cell, VELLUM_HEX)
+    _set_cell_margins(cell, top=90, bottom=90, left=150, right=120)
+    _set_cell_borders(cell, left=(SLATE_HEX, 30), top=(SILVER_HEX, 4), bottom=(SILVER_HEX, 4), right=(SILVER_HEX, 4))
+    _cell_text(cell, title.upper(), 6.8, SLATE_DEEP_RGB, bold=True, after_pt=2.5, spacing_pt=0.6, keep_next=True)
+    _cell_text(cell, text, 8.6, TEXT_DARK, first=False)
+    _tight_spacer(doc, 5.0)
+
+
+# ── Figuras ──
+_CAPTION_RE = re.compile(r"^(Figura\s+[\w]+\.)\s*(.*)$", re.DOTALL)
 
 
 def _add_single_column_figure(doc: Document, img_path: str, caption: str) -> None:
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_img.paragraph_format.space_before = Pt(4)
+    p_img.paragraph_format.space_before = Pt(5)
     p_img.paragraph_format.space_after = Pt(2)
     p_img.paragraph_format.keep_with_next = True
-    p_img.add_run().add_picture(img_path, width=Inches(3.45))
+    p_img.paragraph_format.keep_together = True
+    _para_borders(
+        p_img,
+        top=(SILVER_HEX, 4, 2), left=(SILVER_HEX, 4, 2), bottom=(SILVER_HEX, 4, 2), right=(SILVER_HEX, 4, 2),
+    )
+    p_img.add_run().add_picture(img_path, width=Inches(FIGURE_WIDTH_IN))
 
     p_cap = doc.add_paragraph()
-    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_cap.paragraph_format.space_before = Pt(0)
-    p_cap.paragraph_format.space_after = Pt(4)
-    r = p_cap.add_run(caption)
-    r.italic = True
-    r.font.size = Pt(7.8)
-    r.font.color.rgb = MUTED_RGB
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p_cap.paragraph_format.space_before = Pt(1)
+    p_cap.paragraph_format.space_after = Pt(6)
+    p_cap.paragraph_format.keep_together = True
+    p_cap.paragraph_format.left_indent = Inches(0.04)
+    m = _CAPTION_RE.match(caption)
+    if m:
+        r_lbl = p_cap.add_run(m.group(1) + " ")
+        _style_run(r_lbl, 7.8, SLATE_DEEP_RGB, bold=True)
+        r_txt = p_cap.add_run(m.group(2))
+        _style_run(r_txt, 7.8, MUTED_RGB, italic=True)
+    else:
+        r = p_cap.add_run(caption)
+        _style_run(r, 7.8, MUTED_RGB, italic=True)
 
 
 def _validate_docx_compliance(doc: Document) -> None:
@@ -263,22 +728,46 @@ def generate_docx_report(
     n_nodes, n_pipes, n_src, n_snk, total_len = dataset.graph.summary()
     comps = comparisons or []
 
-    # Título en flujo continuo de dos columnas
-    p_title = doc.add_paragraph()
-    p_title.paragraph_format.space_after = Pt(2)
-    rt = p_title.add_run("Reporte Técnico de Simulación — Red de Alcantarillado Ciudad Bicentenario")
-    rt.bold = True
-    rt.font.size = Pt(12.5)
-    rt.font.color.rgb = PLUM_RGB
+    ff_res, est_rows = estimate_fmax_scenarios(dataset, cfg)
+    cap_txt = f"{cfg.max_physical_utilization_pct:.0f}%" if cfg.max_physical_utilization_pct is not None else "Sin tope"
 
-    p_meta = doc.add_paragraph()
-    p_meta.paragraph_format.space_after = Pt(5)
-    rm = p_meta.add_run(
-        f"Generado: {datetime.now().strftime('%Y-%m-%d %H:%M')} | "
-        f"Descarga final: PTAR Punta Canoa (nodo {', '.join(dataset.graph.sink_ids())})"
+    _set_core_properties(
+        doc,
+        "Reporte Técnico de Simulación — Red de Alcantarillado Ciudad Bicentenario",
+        "Reporte de simulación hidráulica y flujo máximo (Ford-Fulkerson)",
     )
-    rm.font.size = Pt(8.0)
-    rm.font.color.rgb = MUTED_RGB
+    _configure_header_footer(doc, "Reporte de Simulación · Red de Alcantarillado")
+    _add_title_banner(
+        doc,
+        eyebrow="UNIVERSIDAD DE CARTAGENA · REPORTE DE SIMULACIÓN",
+        title="Reporte Técnico de Simulación — Red de Alcantarillado Ciudad Bicentenario",
+        subtitle=(
+            f"Escenario {cfg.scenario_id} · {cfg.scenario_name} · {cfg.intensity_mm_h:.1f} mm/h · "
+            f"{cfg.duration_min:.0f} min de simulación"
+        ),
+        meta_rows=[
+            ("Institución", "Universidad de Cartagena · Ingeniería de Sistemas"),
+            ("Asignatura", "Estructuras de Datos"),
+            ("Docente", DOCENTE),
+            ("Autores", AUTHORS),
+            ("Generado", datetime.now().strftime("%Y-%m-%d %H:%M")),
+            ("Descarga final", f"PTAR Punta Canoa (nodo {', '.join(dataset.graph.sink_ids())})"),
+        ],
+        kpis=[
+            (f"{ff_res.max_flow_m3s:.4f}", "F_max (m³/s) · Ford-Fulkerson"),
+            (f"{current_result.peak_system_utilization_pct:.1f}%", f"Uso pico del sistema · tope {cap_txt}"),
+            (f"{current_result.total_surface_flooding_m3:,.0f}", "Rebose superficial total (m³)"),
+        ],
+    )
+    _add_callout(
+        doc,
+        "Lectura rápida",
+        f"Con {n_nodes} vértices y {n_pipes} tuberías, el escenario {cfg.scenario_id} ({cfg.scenario_name}) "
+        f"descarga {current_result.total_sink_discharge_m3:,.1f} m³ en la PTAR con un pico de "
+        f"{current_result.peak_sink_discharge_m3s:.4f} m³/s; "
+        f"{len(current_result.ever_overloaded_pipes)} tuberías superan el 100 % de su capacidad y el "
+        f"error máximo de balance de masa es {current_result.max_mass_balance_error_m3:.1e} m³.",
+    )
 
     _add_heading_1(doc, "1. Parámetros y Supuestos del Escenario")
     _add_bullet(
@@ -311,18 +800,12 @@ def generate_docx_report(
 
     _add_heading_1(doc, "2. Ecuaciones del Modelo Hidráulico y Ford-Fulkerson")
     _add_body(doc, "Cada expresión se formula de manera independiente en formato OMML nativo a 8.5 pt:")
-    add_omml_equation(doc, "rational", "1")
-    add_omml_equation(doc, "inflow", "2")
-    add_omml_equation(doc, "ford_fulkerson", "3")
-    add_omml_equation(doc, "admitted_flow", "4")
-    add_omml_equation(doc, "system_utilization", "5")
-    add_omml_equation(doc, "velocity", "6")
-    add_omml_equation(doc, "transit", "7")
-    add_omml_equation(doc, "utilization", "8")
-    add_omml_equation(doc, "mass_balance", "9")
-
-    ff_res, est_rows = estimate_fmax_scenarios(dataset, cfg)
-    cap_txt = f"{cfg.max_physical_utilization_pct:.0f}%" if cfg.max_physical_utilization_pct is not None else "Sin tope"
+    for key, num in (
+        ("rational", "1"), ("inflow", "2"), ("ford_fulkerson", "3"), ("admitted_flow", "4"),
+        ("system_utilization", "5"), ("velocity", "6"), ("transit", "7"), ("utilization", "8"),
+        ("mass_balance", "9"),
+    ):
+        _add_equation(doc, key, num)
 
     _add_heading_1(doc, "3. Resultados Globales y Conservación de Masa")
     _add_plain_table(
@@ -398,8 +881,10 @@ def generate_docx_report(
             )
             for r in est_rows
         ],
-        col_widths_in=(0.42, 0.44, 0.44, 0.48, 0.48, 0.56, 0.63),
+        col_widths_in=(0.42, 0.44, 0.44, 0.48, 0.48, 0.56, 0.69),
         font_pt=6.4,
+        state_col=6,
+        state_hex=[_fmax_state_hex(r.state_label) for r in est_rows],
     )
 
     _add_heading_1(doc, "6. Top 20 Tuberías por Utilización Pico")
@@ -433,8 +918,11 @@ def generate_docx_report(
             )
             for r in ranked[:20]
         ],
-        col_widths_in=(0.24, 0.36, 0.54, 0.45, 0.45, 0.62, 0.79),
-        font_pt=6.7,
+        col_widths_in=(0.24, 0.36, 0.52, 0.44, 0.44, 0.52, 0.99),
+        font_pt=6.4,
+        keep_together=False,
+        state_col=6,
+        state_hex=[RF07_HEX[r.category.tier_index] for r in ranked[:20]],
     )
 
     if comps:
@@ -492,36 +980,36 @@ def generate_technical_document_docx(
     base_res = comparisons[2].result if len(comparisons) > 2 else comparisons[0].result
     n_nodes, n_pipes, n_src, n_snk, total_len = dataset.graph.summary()
 
-    # Encabezado del documento técnico (flujo continuo a 2 columnas)
-    p_title = doc.add_paragraph()
-    p_title.paragraph_format.space_after = Pt(2)
-    rt = p_title.add_run(
-        "Simulación y Visualización del Comportamiento del Flujo en la Red de Alcantarillado de Ciudad Bicentenario"
-    )
-    rt.bold = True
-    rt.font.size = Pt(12.5)
-    rt.font.color.rgb = PLUM_RGB
+    ff_res_tech, est_rows_tech = estimate_fmax_scenarios(dataset, base_res.config)
 
-    p_sub = doc.add_paragraph()
-    p_sub.paragraph_format.space_after = Pt(2)
-    rs = p_sub.add_run(
-        "Universidad de Cartagena · Ingeniería de Sistemas · Asignatura: Estructuras de Datos · Docente: Juan Carlos García Ojeda"
-    )
-    rs.italic = True
-    rs.font.size = Pt(8.2)
-    rs.font.color.rgb = MUTED_RGB
-
-    p_auth = doc.add_paragraph()
-    p_auth.paragraph_format.space_after = Pt(5)
-    ra = p_auth.add_run(
-        "Autores: Lionny Lin Li · María Alejandra Ramos Naizir · Daniel Esteban Borre Caro · Caso: Ciudad Bicentenario (PTAR Punta Canoa)"
-    )
-    ra.font.size = Pt(7.8)
-    ra.font.color.rgb = MUTED_RGB
-
-    _add_heading_1(doc, "Resumen")
-    _add_body(
+    _set_core_properties(
         doc,
+        "Simulación y Visualización del Comportamiento del Flujo en la Red de Alcantarillado de Ciudad Bicentenario",
+        "Documento técnico del proyecto final de Estructuras de Datos",
+    )
+    _configure_header_footer(doc, "Documento Técnico · Ciudad Bicentenario")
+    _add_title_banner(
+        doc,
+        eyebrow="UNIVERSIDAD DE CARTAGENA · DOCUMENTO TÉCNICO",
+        title="Simulación y Visualización del Comportamiento del Flujo en la Red de Alcantarillado de Ciudad Bicentenario",
+        subtitle="Proyecto final · Grafos dirigidos, Ford-Fulkerson y simulación hidráulica discreto-temporal 2D + 3D",
+        meta_rows=[
+            ("Institución", "Universidad de Cartagena · Ingeniería de Sistemas"),
+            ("Asignatura", "Estructuras de Datos"),
+            ("Docente", DOCENTE),
+            ("Autores", AUTHORS),
+            ("Caso de estudio", "Ciudad Bicentenario (PTAR Punta Canoa, nodo 31)"),
+        ],
+        kpis=[
+            (f"{n_nodes} · {n_pipes}", "Vértices · tuberías del grafo"),
+            (f"{ff_res_tech.max_flow_m3s:.5f}", "F_max (m³/s) · Ford-Fulkerson"),
+            (f"{TEST_COUNT} / {TEST_COUNT}", "Pruebas unitarias OK"),
+        ],
+    )
+
+    _add_callout(
+        doc,
+        "Resumen",
         "Este trabajo presenta el diseño e implementación en Python de una aplicación de escritorio "
         "para modelar, simular en el tiempo y visualizar mediante escala de colores el comportamiento "
         "de la red de alcantarillado del Macroproyecto Ciudad Bicentenario hasta su descarga en la PTAR "
@@ -579,7 +1067,7 @@ def generate_technical_document_docx(
             ("Tabla Hash", "Encadenamiento", "Consultas O(1) por ID y visitados"),
             ("Lista Enlazada", "LinkedList doble", "Historial temporal de instantáneas"),
         ],
-        col_widths_in=(0.95, 1.05, 1.45),
+        col_widths_in=(0.98, 1.12, 1.45),
         font_pt=7.2,
     )
 
@@ -666,13 +1154,13 @@ def generate_technical_document_docx(
         f"Para la cuenca de drenaje (C = {dataset.basin.runoff_coefficient_c}, A = {dataset.basin.area_ha} ha), "
         "el aporte pluvial teórico se estima con el Método Racional:",
     )
-    add_omml_equation(doc, "rational", "1")
+    _add_equation(doc, "rational", "1")
     _add_body(
         doc,
         "El caudal efectivo generado por las fuentes aplica por defecto el 100 % del Método Racional "
         "(f_ing = 1.0 y Q_san = 0.0 m³/s, con presets de calibración a F_max y sensibilidad en interfaz):",
     )
-    add_omml_equation(doc, "inflow", "2")
+    _add_equation(doc, "inflow", "2")
     _add_body(
         doc,
         "Sobre la red de capacidades de Manning, el algoritmo de Ford-Fulkerson determina el flujo máximo "
@@ -680,30 +1168,30 @@ def generate_technical_document_docx(
         "hasta (U_tope/100)·Q_max,fuente (0.59427 m³/s en conjunto al 120 %) mientras el porcentaje de uso "
         "del sistema respecto a F_max y el de cada tubería se acotan al tope físico U_tope antes de rebosar:",
     )
-    add_omml_equation(doc, "ford_fulkerson", "3")
-    add_omml_equation(doc, "admitted_flow", "4")
-    add_omml_equation(doc, "system_utilization", "5")
+    _add_equation(doc, "ford_fulkerson", "3")
+    _add_equation(doc, "admitted_flow", "4")
+    _add_equation(doc, "system_utilization", "5")
     _add_body(
         doc,
         "Las capacidades máximas suministradas provienen de Manning a tubo lleno, a partir de las cuales "
         "se calculan la velocidad de referencia y el tiempo de tránsito continuo por tubería:",
     )
-    add_omml_equation(doc, "manning", "6")
-    add_omml_equation(doc, "velocity", "7")
-    add_omml_equation(doc, "transit", "8")
+    _add_equation(doc, "manning", "6")
+    _add_equation(doc, "velocity", "7")
+    _add_equation(doc, "transit", "8")
     _add_body(
         doc,
         "Con integración en sub-pasos continuos (<= 10 s) y cola de prioridad de eventos (_TransitEvent), "
         "se evalúa el porcentaje de utilización recalculado y acotado al tope físico de rebose:",
     )
-    add_omml_equation(doc, "utilization", "9")
+    _add_equation(doc, "utilization", "9")
     _add_body(
         doc,
         "Cuando la demanda supera el tope físico (120 % por defecto), no ingresa más agua al sistema, el "
         "porcentaje de uso se estabiliza en el tope y el volumen excedente pasa a rebose superficial en vía "
         "con conservación exacta de masa (P57 = 12\" según DataSetBicentenario.xlsx):",
     )
-    add_omml_equation(doc, "mass_balance", "10")
+    _add_equation(doc, "mass_balance", "10")
 
     _add_bullet(
         doc,
@@ -891,7 +1379,6 @@ def generate_technical_document_docx(
         font_pt=6.6,
     )
 
-    ff_res_tech, est_rows_tech = estimate_fmax_scenarios(dataset, base_res.config)
     _add_body(
         doc,
         "Adicionalmente, la estimación parametrizada respecto a F_max muestra el tránsito desde carga parcial "
@@ -912,8 +1399,10 @@ def generate_technical_document_docx(
             )
             for r in est_rows_tech
         ],
-        col_widths_in=(0.42, 0.44, 0.44, 0.42, 0.42, 0.56, 0.72),
+        col_widths_in=(0.42, 0.44, 0.44, 0.42, 0.42, 0.56, 0.78),
         font_pt=6.4,
+        state_col=6,
+        state_hex=[_fmax_state_hex(r.state_label) for r in est_rows_tech],
     )
 
     fig_dir = os.path.join(os.path.dirname(os.path.abspath(out_path)), "figuras")
@@ -924,7 +1413,7 @@ def generate_technical_document_docx(
     _add_single_column_figure(doc, fig_paths[2], "Figura 27. Comparativo de tuberías críticas y sobrecargadas entre los 5 escenarios.")
     _add_single_column_figure(doc, fig4_tech, "Figura 28. Curva de estimación por % de F_max (Ford-Fulkerson) y meseta al tope 120 %.")
 
-    _add_heading_1(doc, "7. Datos, Reportes CLI y Validación (56 Pruebas)")
+    _add_heading_1(doc, "7. Datos, Reportes CLI y Validación (57 Pruebas)")
     _add_bullet(
         doc,
         "Carga validada desde Excel (.xlsx) y carpetas CSV con exportación completa mediante export_to_csv_dir().",
@@ -947,13 +1436,13 @@ def generate_technical_document_docx(
     )
     _add_bullet(
         doc,
-        "Batería automatizada de 56 pruebas unitarias en tests/ cubriendo estructuras de datos, cargador, algoritmos (BFS/DFS/Ford-Fulkerson), motor hidráulico (invariancia Δt, tope 120% por rebose, recesión de charcos, masa ~10^-10 m³), vista 3D, DOCX y GUI.",
-        "Suite de 56 pruebas unitarias: ",
+        "Batería automatizada de 57 pruebas unitarias en tests/ cubriendo estructuras de datos, cargador, algoritmos (BFS/DFS/Ford-Fulkerson), motor hidráulico (invariancia Δt, tope 120% por rebose, recesión de charcos, masa ~10^-10 m³), vista 3D, DOCX y GUI.",
+        "Suite de 57 pruebas unitarias: ",
     )
     _add_screenshot_if_exists(
         doc,
         "04_3_tests_suite.png",
-        "Figura 31. Ejecución completa de la suite de 56 pruebas unitarias con unittest (OK).",
+        "Figura 31. Ejecución completa de la suite de 57 pruebas unitarias con unittest (OK).",
     )
 
     _add_heading_1(doc, "8. Conclusiones, Limitaciones y Bibliografía")
@@ -996,8 +1485,9 @@ def generate_technical_document_docx(
             )
             for p in sorted(dataset.graph.pipes(), key=_pipe_sort_key)
         ],
-        col_widths_in=(0.42, 0.68, 0.42, 0.60, 0.68, 0.60),
+        col_widths_in=(0.42, 0.70, 0.46, 0.60, 0.66, 0.62),
         font_pt=6.6,
+        keep_together=False,
     )
 
     _add_heading_1(doc, "Anexo C. Resultados Detallados por Escenario")

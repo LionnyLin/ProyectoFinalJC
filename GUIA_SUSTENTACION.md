@@ -30,7 +30,7 @@ Manual completo para sustentar el proyecto final ante el docente, alineado direc
 - **Simulación temporal y caudales (25 %):** Método Racional, Manning, tránsito no instantáneo en `PriorityQueue`, sub-pasos continuos invariantes a $\Delta t$, pozos finitos (`4.0 m³`), rebose superficial y conservación exacta de masa ($\sim 10^{-9}\;\text{m}^3$).
 - **Utilización y sobrecargas (15 %):** Porcentaje $O_i(t)$, escala oficial de 5 colores, persistencia de sobrecarga (`pipe_overloaded_minutes`), ranking con `PriorityQueue`, tope físico configurable (`120%`) y razón de demanda sin recorte.
 - **Interfaz gráfica y colores (10 %):** Interfaz modular **PySide6 + Matplotlib** con mapa 2D avanzado, gráficas embebidas y **Visualización Hidráulica 3D Nativa** (`src/gui/view3d/`).
-- **Pruebas y validación (10 %):** **56 pruebas unitarias** automatizadas (`tests/`), todas pasando (`OK`).
+- **Pruebas y validación (10 %):** **57 pruebas unitarias** automatizadas (`tests/`), todas pasando (`OK`).
 - **Documentación y sustentación (5 %):** Documentación técnica, reportes `.docx` con OMML, capturas actualizadas y esta guía.
 - **Nivel Avanzado (hasta 5.0):** El proyecto cumple explícitamente los ejemplos de nivel 5.0 mencionados en la guía (`distribución elaborada del flujo`, `cola de prioridad`, `almacenamiento temporal en pozos`, `tratamiento avanzado de tiempos de tránsito`, `visualización avanzada [2D + 3D nativo]` y `validación de conservación de masa`).
 
@@ -167,7 +167,7 @@ La vista 3D es el rasgo diferenciador de ingeniería del proyecto. Se accede ins
    - **Tuberías enterradas en cápsula 3D:** diámetro proporcional a $D_{\text{ef}}$, color según la escala oficial de 5 colores y marca `✕` en tramos bloqueados.
    - **Fustes de pozos 3D y tanque PTAR `31`:** pozos verticales con tapa en rasante, rejillas en las 8 fuentes y tanque cilíndrico verde-azulado en el sumidero `31`.
    - **Columnas piezométricas y línea HGL:** columnas verticales de carga dentro de cada pozo que suben por encima de la rasante cuando hay rebose activo, enlazadas por la **línea de gradiente hidráulico (HGL)** punteada azul.
-   - **Partículas 3D de flujo:** durante la reproducción en modo `Instantáneo O(t)`, partículas animadas viajan por cada tubería con velocidad proporcional a la velocidad efectiva de Manning.
+   - **Partículas 3D de flujo:** durante la reproducción en modo `Instantáneo O(t)`, partículas direccionales tipo flecha rellena viajan por cada tubería con velocidad proporcional a la velocidad efectiva de Manning.
    - **Charcos superficiales con recesión (`active_surface_ponding_m3`):** en lluvia activa crecen y pulsan sobre la rasante; al terminar la tormenta (`t > 60 min`), **disminuyen gradualmente** por decaimiento exponencial ($\tau = 18.0\;\text{min}$) sin alterar el acumulado `surface_flooding_m3` del balance de masa.
 4. **Picking bidireccional y algoritmos en 3D:**
    - Clic sobre cualquier pozo o tubería en 3D selecciona la entidad en 2D, `Inspector` y tabla de `Tuberías Críticas`.
@@ -198,7 +198,7 @@ La vista 3D es el rasgo diferenciador de ingeniería del proyecto. Se accede ins
 ### 3. Vista Cartográfica 2D Avanzada (`src/gui/canvas/`)
 
 - **3 Modos de Lectura Cartográfica (compartidos con 3D):**
-  1. `Instantáneo O(t)`: fotografía minuto a minuto de $O_i(t)$, pulsos de velocidad de Manning y anillos de rebose.
+  1. `Instantáneo O(t)`: fotografía minuto a minuto de $O_i(t)$, partículas direccionales tipo flecha rellena según velocidad de Manning y anillos de rebose.
   2. `Pico Máximo`: vista diagnóstica global congelada sobre todo el horizonte (`0–duración`) con el peor estado alcanzado por cada tramo sin depender del slider.
   3. `Minutos en Sobrecarga`: persistencia acumulada de minutos con $U_i > 100\%$ (`classify_overload_persistence`).
 - **Inteligencia visual en 2D:** grosores proporcionales al diámetro (`8"` a `20"`), halos rojos en sobrecarga, anillos concéntricos logarítmicos de almacenamiento/rebose, placas `Fuente` / `PTAR Punta Canoa · 31` y etiquetas colocadas con detección anti-colisión.
@@ -240,7 +240,7 @@ La vista 3D es el rasgo diferenciador de ingeniería del proyecto. Se accede ins
 | **6:00–8:30** | **Cambiar al modo `3D` (`2D \| 3D`).** Orbitar la cuenca, alternar `Suelo (0%/45%/100%)` y `Escala Z (1x/3x/5x)`, pulsar `Reproducir` para ver partículas 3D y recesión de charcos tras `t = 60 min`. | Explicar el motor `QPainter` 3D nativo (cero dependencias OpenGL), inferencia de cotas por Bellman-Ford inverso + IDW, hillshading, HGL, tanque PTAR 31 y charcos transitorios. |
 | **8:30–10:00** | En `Recorridos` pulsar `Ford-Fulkerson (F_max y Corte Mín.)` viéndolo en **3D** y abrir la pestaña **`Flujo Máx.`**. | Explicar $F_{\max} = 0.35915\;\text{m}^3/\text{s}$, corte mínimo (`P28, P3, P43, P53`), tope físico `120%` y probar un `% F_max` o `Calibrar a F_max`. |
 | **10:00–11:30** | Seleccionar `P29`, expandir **`Visor 3D de tramo`**, aplicar **`100%` obstrucción** (o cambio a `36"`) y abrir `Evolución` (`Antes vs. Después`). | Mostrar tapón físico + represamiento en 3D, detección automática de nodos desconectados (`find_isolated_from_sinks`) y trazabilidad por fuentes. |
-| **11:30–12:00** | Mostrar `pytest`/`unittest` (`56/56 OK`) o el `.docx` técnico generado. | Cerrar destacando pruebas unitarias, reproducibilidad en `setup.bat` y rigor del balance de masa. |
+| **11:30–12:00** | Mostrar `pytest`/`unittest` (`57/57 OK`) o el `.docx` técnico generado. | Cerrar destacando pruebas unitarias, reproducibilidad en `setup.bat` y rigor del balance de masa. |
 
 ---
 
@@ -274,4 +274,4 @@ La vista 3D es el rasgo diferenciador de ingeniería del proyecto. Se accede ins
    *Respuesta:* En cada instante $t_k$ el motor comprueba `V_inyectado - (V_PTAR + V_pozos + V_tránsito + V_rebose)`. El error máximo absoluto en todos los escenarios es del orden de $10^{-9}\;\text{m}^3$ (precisión de punto flotante). La recesión visual de charcos (`active_surface_ponding_m3`) usa una variable separada para no contaminar `surface_flooding_m3`.
 
 10. **"¿Qué pruebas automatizadas validan todo esto?"**  
-    *Respuesta:* La suite en `tests/` tiene **56 pruebas unitarias** (`test_data_structures.py`, `test_loader.py`, `test_algorithms.py`, `test_simulation.py`, `test_view3d.py`, `test_docx_exporter.py`, `test_gui.py`) que verifican estructuras propias, carga dual, recorridos, Ford-Fulkerson, invariancia $\Delta t$, balance de masa, renderizado 3D `offscreen`, reglas OMML de Word y flujos interactivos de la GUI PySide6.
+    *Respuesta:* La suite en `tests/` tiene **57 pruebas unitarias** (`test_data_structures.py`, `test_loader.py`, `test_algorithms.py`, `test_simulation.py`, `test_view3d.py`, `test_docx_exporter.py`, `test_gui.py`) que verifican estructuras propias, carga dual, recorridos, Ford-Fulkerson, invariancia $\Delta t$, balance de masa, renderizado 3D `offscreen`, reglas OMML de Word y flujos interactivos de la GUI PySide6.

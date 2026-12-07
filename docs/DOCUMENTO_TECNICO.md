@@ -30,7 +30,7 @@ El proyecto sigue una arquitectura modular desacoplada por responsabilidades:
   - Sistema visual y componentes: `theme.py`, `icons.py`, `widgets.py`, `mpl_canvas.py`.
   - Lienzo cartográfico 2D (`canvas/`: `network_canvas.py`, `layout.py`, `renderer.py`) y **Visualización Hidráulica 3D Nativa** (`view3d/`: `basin_3d_widget.py`, `pipe_inspector_3d.py`, `elevation.py`, `projection.py`).
   - Paneles especializados (`panels/`: `top_bar.py`, `controls_panel.py`, `center_panel.py`, `inspector_panel.py`, `critical_panel.py`, `charts_panel.py`, `comparison_panel.py`, `max_flow_panel.py`, `tour_overlay.py`) y orquestador principal (`app.py`).
-- `tests/`: Suite de **56 pruebas unitarias** automatizadas con `unittest`.
+- `tests/`: Suite de **57 pruebas unitarias** automatizadas con `unittest`.
 
 ---
 
@@ -96,12 +96,12 @@ $$V_{\text{inyectado}}(t) = V_{\text{PTAR}}(t) + V_{\text{pozos}}(t) + V_{\text{
 
 La interfaz PySide6 ofrece conmutación directa **`2D | 3D`** compartiendo telemetría KPI, modos de mapa (`Instantáneo O(t)`, `Pico Máximo`, `Minutos en Sobrecarga`) y reproductor temporal:
 - **Inferencia altimétrica (`elevation.py`):** al no existir cotas topográficas en el Excel, aplica **Bellman-Ford inverso multi-sumidero** ($z = 0$ en PTAR `31`, guardia automática `%` vs `m/m`), interpolación espacial **IDW** ($k = 3$) para componentes desconectados, cálculo de rasante de referencia y malla de $10\times 10$ celdas con *hillshading* direccional y *Z-sorting* por pintor.
-- **Escena 3D orbital (`Basin3DWidget`):** rotación `(yaw, pitch)`, zoom y paneo; controles `Suelo (0%/45%/100%)` y `Escala Z (1x/3x/5x)`; fustes verticales de pozos, tanque PTAR Punta Canoa, columnas piezométricas, línea de gradiente hidráulico (HGL), partículas 3D animadas según velocidad de Manning, charcos superficiales con recesión post-tormenta, picking bidireccional 2D↔3D y resaltado 3D de BFS/DFS/Corte Mínimo.
+- **Escena 3D orbital (`Basin3DWidget`):** rotación `(yaw, pitch)`, zoom y paneo; controles `Suelo (0%/45%/100%)` y `Escala Z (1x/3x/5x)`; fustes verticales de pozos, tanque PTAR Punta Canoa, columnas piezométricas, línea de gradiente hidráulico (HGL), partículas 3D direccionales tipo flecha rellena animadas según velocidad de Manning, charcos superficiales con recesión post-tormenta, picking bidireccional 2D↔3D y resaltado 3D de BFS/DFS/Corte Mínimo.
 - **Visor 3D de tramo (`PipeInspector3DWidget`):** corte longitudinal inclinado dentro del Inspector mostrando la lámina de agua, obstrucciones parciales y el tapón físico con represamiento aguas arriba en cierres al `100 %`.
 
 ---
 
-## 7. Resultados, Evidencia Visual y Validación (56 Pruebas)
+## 7. Resultados, Evidencia Visual y Validación (57 Pruebas)
 
 Con los parámetros oficiales por defecto (simulación `90 min`, lluvia uniforme `60 min`, $\Delta t = 1\;\text{min}$, $f_{\text{ing}} = 100\%$, reparto por capacidad instalada en fuentes, $Q_{\text{san}} = 0.0\;\text{m}^3/\text{s}$, tope `120%`), los reportes completos se generan automáticamente en [`REPORTE_ESCENARIOS.md`](REPORTE_ESCENARIOS.md), [`REPORTE_ESCENARIOS.docx`](REPORTE_ESCENARIOS.docx), `REPORTE_ESCENARIOS_tuberias.csv` y el entregable maestro a dos columnas [`DOCUMENTO_TECNICO.docx`](DOCUMENTO_TECNICO.docx).
 
@@ -111,11 +111,11 @@ Con los parámetros oficiales por defecto (simulación `90 min`, lluvia uniforme
 - **Motor hidráulico (sub-pasos, rebose `4.0 m³`, intervenciones `Antes vs. Después`, reglas):** `01_1_subpasos_transit.png`, `01_2_almacenamiento_rebose.png`, `01_3a_intervencion_mapa.png`, `01_3b_antes_despues.png`, `01_4_reglas_gui.png`.
 - **Algoritmos (BFS `Queue`, DFS `Stack`, `Aislar cuenca`, nodos desconectados, fuentes `F1..F27`, persistencia, Ford-Fulkerson):** `02_1a_bfs_queue.png`, `02_1b_dfs_stack.png`, `02_2_aguas_arriba_aislar.png`, `02_3_nodos_desconectados.png`, `02_4_composicion_fuentes.png`, `02_5_persistencia_sobrecarga.png`, `02_6_ford_fulkerson_estimacion.png`.
 - **GUI cartográfica 2D y 3D (3 modos, zoom + rebose, `twinx()` + perfil longitudinal, Tour Guiado, comparación, modo compacto y módulo 3D):** `03_1a_modo_instantaneo.png`, `03_1b_modo_pico.png`, `03_1c_modo_sobrecarga.png`, `03_2_canvas_zoom_rebose.png`, `03_3a_hidrograma_twinx.png`, `03_3b_perfil_longitudinal.png`, `03_4_recorrido_guiado.png`, `03_5a_comparacion_escenarios.png`, `03_5b_ui_compacta.png`, `03_6a_vista_3d_cuenca.png`, `03_6b_vista_3d_algoritmos.png`, `03_6c_visor_3d_tramo.png`.
-- **CLI, exportación CSV y 56 pruebas unitarias:** `04_1_carga_export_csv.png`, `04_2_cli_reportes.png`, `04_3_tests_suite.png`.
+- **CLI, exportación CSV y 57 pruebas unitarias:** `04_1_carga_export_csv.png`, `04_2_cli_reportes.png`, `04_3_tests_suite.png`.
 
 ### 7.2 Cobertura de Pruebas
 
-La suite automatizada (`python -m unittest discover -s tests -v`) ejecuta **56 pruebas** verificando estructuras propias, cargador Excel/CSV, algoritmos (`BFS`, `DFS`, Ford-Fulkerson, trazado, atribución), motor hidráulico (invariancia $\Delta t$, tope `120%` por rebose, recesión de charcos, masa $\sim 10^{-9}\;\text{m}^3$), vista 3D (`Basin3DWidget`, `PipeInspector3DWidget`, `elevation.py`), exportador DOCX y comportamiento interactivo completo de la GUI PySide6.
+La suite automatizada (`python -m unittest discover -s tests -v`) ejecuta **57 pruebas** verificando estructuras propias, cargador Excel/CSV, algoritmos (`BFS`, `DFS`, Ford-Fulkerson, trazado, atribución), motor hidráulico (invariancia $\Delta t$, tope `120%` por rebose, recesión de charcos, masa $\sim 10^{-9}\;\text{m}^3$), vista 3D (`Basin3DWidget`, `PipeInspector3DWidget`, `elevation.py`), exportador DOCX y comportamiento interactivo completo de la GUI PySide6.
 
 ---
 

@@ -19,7 +19,7 @@ El proyecto implementa un **simulador hidráulico discreto de red de alcantarill
 | `src/simulation/` | Motor hidráulico discreto, estimador `F_max`, comparación y reportes | `SewerSimulationEngine`, `SimulationConfig`, `PipeIntervention`, `estimate_fmax_scenarios()`, `compare_all_scenarios()`, `generate_markdown_report()`, `generate_docx_report()`, `generate_technical_document_docx()` |
 | `src/gui/` | Interfaz gráfica modular **PySide6 + Matplotlib** (`4` capas) | `BicentenarioSewerApp`, `AppState`, `AsyncTaskRunner`, `TopBar`, `ControlsPanel`, `CenterPanel`, `InspectorPanel`, `CriticalPipesPanel`, `TemporalChartsPanel`, `ComparisonPanel`, `MaxFlowPanel`, `GuidedTourCard`, `canvas/` (`NetworkCanvas`, `CanvasLayoutEngine`, `CanvasRenderer`), `view3d/` (`Basin3DWidget`, `PipeInspector3DWidget`, `elevation`, `projection`), `theme`, `icons`, `widgets` |
 | `data/` | Conjunto de datos oficial (Excel y CSV equivalentes) | `DataSetBicentenario.xlsx`, `data/csv/*.csv` |
-| `tests/` | Suite de **56 pruebas unitarias** e integración GUI/DOCX/3D | `test_data_structures.py`, `test_loader.py`, `test_algorithms.py`, `test_simulation.py`, `test_gui.py`, `test_view3d.py`, `test_docx_exporter.py` |
+| `tests/` | Suite de **57 pruebas unitarias** e integración GUI/DOCX/3D | `test_data_structures.py`, `test_loader.py`, `test_algorithms.py`, `test_simulation.py`, `test_gui.py`, `test_view3d.py`, `test_docx_exporter.py` |
 
 ### 1.2 Estructuras de Datos Propias (`src/data_structures/`)
 
@@ -170,7 +170,7 @@ Posee un `SegmentedControl` superior (`Simulación` | `Recorridos`) sobre un `QS
 
 El subsistema 2D está separado en `NetworkCanvas` (eventos e interacción), `CanvasLayoutEngine` (geometría, proyección y colocación anti-colisión de etiquetas/placas) y `CanvasRenderer` (pintado sobre `QPainter`):
 - **Zoom y paneo:** zoom centrado en el cursor en rango `[0.55, 4.5]`, arrastre panorámico, doble clic `reset_view()`, barra flotante `+ / − / ⟲` y tooltip contextual.
-- **Animación y telemetría:** interpolación suave de colores, pulsos direccionales `▸` según velocidad efectiva de Manning, halos de sobrecarga (`#FCA5A5`), anillos concéntricos de almacenamiento/rebose (`surface_flooding_m3` / `active_surface_ponding_m3`), marcadores de obstrucción/cambio de diámetro (`[OBST XX%]`, `[ØXX"]`) y tramos aislados de PTAR `31`.
+- **Animación y telemetría:** interpolación suave de colores, partículas direccionales tipo flecha rellena según velocidad efectiva de Manning, halos de sobrecarga (`#FCA5A5`), anillos concéntricos de almacenamiento/rebose (`surface_flooding_m3` / `active_surface_ponding_m3`), marcadores de obstrucción/cambio de diámetro (`[OBST XX%]`, `[ØXX"]`) y tramos aislados de PTAR `31`.
 
 ---
 
@@ -310,6 +310,6 @@ Implementado integralmente sobre `QPainter` (`PySide6` puro) sin dependencias Op
 - **Escena 3D de cuenca (`basin_3d_widget.py`):** `Basin3DWidget` integra:
   - Malla de terreno con sombreado direccional Lambertiano (*hillshading*) y controles flotantes `Resetear cámara`, `Suelo: 0%/45%/100%` y `Escala Z: 1x/3x/5x`.
   - Fustes verticales de pozos 3D hasta la rasante, rejillas en fuentes, tapas en pozos y **tanque cilíndrico para la PTAR Punta Canoa (`Nodo 31`)**.
-  - Columnas piezométricas dinámicas, **línea de gradiente hidráulico (HGL)** punteada entre nodos con carga activa, **partículas 3D de flujo** animadas según velocidad de Manning y **charcos superficiales transitorios** gobernados por `active_surface_ponding_m3` en modo `instant` (o máximos globales en `peak` / `overload_minutes`).
+  - Columnas piezométricas dinámicas, **línea de gradiente hidráulico (HGL)** punteada entre nodos con carga activa, **partículas 3D direccionales tipo flecha rellena** animadas según velocidad de Manning y **charcos superficiales transitorios** gobernados por `active_surface_ponding_m3` en modo `instant` (o máximos globales en `peak` / `overload_minutes`).
   - Picking bidireccional 2D↔3D, tooltips y proyección directa en 3D de animaciones **BFS/DFS** y **Corte Mínimo de Ford-Fulkerson** (con insignias `{pid} CORTE`).
 - **Visor 3D de tramo (`pipe_inspector_3d.py`):** `PipeInspector3DWidget` incrustado en tarjeta colapsable de `InspectorPanel` muestra corte longitudinal inclinado del tramo y su pozo aguas arriba, lámina $\rho = \min(1, U/100)$, depósitos de obstrucción parcial y el caso borde de **obstrucción al 100 %** (`is_closed` / `eff_q_max <= 1e-12`) con tapón físico rayado, represamiento aguas arriba (`BLOQUEADA 100% · REPRESADA`) o estado seco (`SIN DEMANDA`) sin división entre cero.

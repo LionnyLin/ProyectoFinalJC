@@ -22,21 +22,80 @@ from src.simulation.models import SimulationConfig, SimulationResult, compute_sy
 SINGLE_COL_FIGSIZE = (3.5, 2.8)
 DPI = 300
 
+# Paleta "Lámina Cartográfica de Archivo Hidráulico" (src/gui/theme.py)
+CHARCOAL = "#2D3238"
+GRAPHITE = "#4A4A4A"
+SLATE = "#6D8196"
+SLATE_DEEP = "#495B6E"
+SLATE_LIGHT = "#8FA9C2"
+INK = "#2B3036"
+INK_MUTED = "#5A6570"
+SILVER = "#CBCBCB"
+PLOT_BG = "#FDFDF6"
+LEGEND_BG = "#FFFFF4"
+# Escala oficial RF07 (0–25, >25–50, >50–75, >75–100, >100 %)
+RF07 = ("#22C55E", "#EAB308", "#F97316", "#EF4444", "#991B1B")
+
+_FONTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "fonts"))
+
+
+def _register_project_fonts() -> str:
+    """Registra Inter (assets/fonts) si existe; si no, usa DejaVu Sans como respaldo."""
+    from matplotlib import font_manager
+
+    found = False
+    if os.path.isdir(_FONTS_DIR):
+        for name in sorted(os.listdir(_FONTS_DIR)):
+            if name.lower().endswith(".ttf"):
+                try:
+                    font_manager.fontManager.addfont(os.path.join(_FONTS_DIR, name))
+                    found = True
+                except (OSError, RuntimeError):
+                    continue
+    return "Inter" if found else "DejaVu Sans"
+
 
 def _apply_publication_rc() -> None:
+    family = _register_project_fonts()
     plt.rcParams.update({
-        "font.family": "DejaVu Sans",
+        "font.family": [family, "DejaVu Sans"],
         "font.size": 7.0,
+        "text.color": INK,
+        "figure.facecolor": PLOT_BG,
+        "savefig.facecolor": PLOT_BG,
+        "axes.facecolor": PLOT_BG,
         "axes.titlesize": 7.8,
         "axes.titleweight": "bold",
+        "axes.titlecolor": CHARCOAL,
+        "axes.titlelocation": "left",
+        "axes.titlepad": 5.0,
         "axes.labelsize": 7.0,
+        "axes.labelcolor": INK_MUTED,
+        "axes.edgecolor": GRAPHITE,
+        "axes.linewidth": 0.7,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
         "xtick.labelsize": 6.6,
         "ytick.labelsize": 6.6,
+        "xtick.color": GRAPHITE,
+        "ytick.color": GRAPHITE,
+        "xtick.labelcolor": INK_MUTED,
+        "ytick.labelcolor": INK_MUTED,
+        "xtick.major.width": 0.6,
+        "ytick.major.width": 0.6,
+        "grid.color": SILVER,
+        "grid.alpha": 0.55,
+        "grid.linewidth": 0.5,
+        "grid.linestyle": (0, (3, 3)),
+        "axes.axisbelow": True,
         "legend.fontsize": 6.0,
-        "axes.edgecolor": "#475569",
-        "axes.linewidth": 0.7,
-        "grid.alpha": 0.3,
-        "grid.linestyle": "--",
+        "legend.frameon": True,
+        "legend.facecolor": LEGEND_BG,
+        "legend.edgecolor": SILVER,
+        "legend.framealpha": 0.95,
+        "legend.fancybox": False,
+        "legend.borderpad": 0.45,
+        "legend.labelcolor": INK,
     })
 
 
@@ -73,10 +132,10 @@ def generate_single_column_figures(
         gridspec_kw={"height_ratios": [1.0, 0.95]},
         constrained_layout=True,
     )
-    ax1_top.plot(ts, q_in, label="Entrada (fuentes)", color="#3B153A", linewidth=1.6)
+    ax1_top.plot(ts, q_in, label="Entrada (fuentes)", color=SLATE_DEEP, linewidth=1.6)
     if any(v > 1e-6 for v in q_flood):
         ax1_top.plot(
-            ts, q_flood, label="Rebose superf.", color="#dc2626", linestyle="--", linewidth=1.35
+            ts, q_flood, label="Rebose superf.", color=RF07[3], linestyle="--", linewidth=1.35
         )
     max_top = max(q_in + q_flood, default=1.0)
     ax1_top.set_ylim(0.0, max(0.05, max_top * 1.32))
@@ -87,8 +146,8 @@ def generate_single_column_figures(
     ax1_top.grid(True)
     ax1_top.legend(loc="upper right", frameon=True)
 
-    ax1_bot.plot(ts, q_ptar, label="Descarga PTAR (nodo 31)", color="#0F766E", linewidth=1.7)
-    ax1_bot.fill_between(ts, q_ptar, color="#0F766E", alpha=0.14)
+    ax1_bot.plot(ts, q_ptar, label="Descarga PTAR (nodo 31)", color=CHARCOAL, linewidth=1.7)
+    ax1_bot.fill_between(ts, q_ptar, color=SLATE, alpha=0.22)
     pk_ptar = max(q_ptar, default=0.0)
     if pk_ptar > 1e-6:
         idx_pk = q_ptar.index(pk_ptar)
@@ -101,7 +160,7 @@ def generate_single_column_figures(
             va="bottom",
             fontsize=6.0,
             fontweight="bold",
-            color="#0F766E",
+            color=CHARCOAL,
         )
     ax1_bot.set_ylim(0.0, max(0.05, pk_ptar * 1.36))
     ax1_bot.set_xlabel("Tiempo (min)")
@@ -121,7 +180,7 @@ def generate_single_column_figures(
         key=lambda kv: (kv[1], result.peak_pipe_demand_ratio.get(kv[0], 0.0)),
         reverse=True,
     )[:5]
-    palette = ["#991b1b", "#dc2626", "#ea580c", "#ca8a04", "#0284c7"]
+    palette = [RF07[4], RF07[3], RF07[2], "#CA8A04", SLATE_DEEP]
     styles = ["-", "--", "-.", ":", "-"]
     widths = [1.8, 1.5, 1.35, 1.35, 1.25]
     for idx, (pid, pk) in enumerate(top5):
@@ -137,13 +196,13 @@ def generate_single_column_figures(
         )
     max_u = max((pk for _, pk in top5), default=100.0)
     cap_pct = result.utilization_cap_pct
-    ax2.axhspan(0.0, 75.0, color="#22c55e", alpha=0.06, zorder=0)
-    ax2.axhspan(75.0, 100.0, color="#f97316", alpha=0.09, zorder=0)
-    ax2.axhline(100.0, color="#991b1b", linestyle="--", linewidth=1.1, label="Cap. 100%")
+    for lo, hi, col in ((0.0, 25.0, RF07[0]), (25.0, 50.0, RF07[1]), (50.0, 75.0, RF07[2]), (75.0, 100.0, RF07[3])):
+        ax2.axhspan(lo, hi, color=col, alpha=0.08, zorder=0, linewidth=0)
+    ax2.axhline(100.0, color=RF07[4], linestyle="--", linewidth=1.1, label="Cap. 100%")
     if cap_pct is not None:
         ax2.axhline(
             cap_pct,
-            color="#7F1D1D",
+            color=CHARCOAL,
             linestyle="-.",
             linewidth=1.25,
             label=f"Tope {cap_pct:.0f}%",
@@ -155,7 +214,7 @@ def generate_single_column_figures(
         ax2.minorticks_off()
     else:
         ax2.set_yscale("linear")
-        ax2.set_ylim(0.0, max(135.0, (cap_pct or 100.0) * 1.25, max_u * 1.38))
+        ax2.set_ylim(0.0, max(150.0, (cap_pct or 100.0) * 1.62, max_u * 1.62))
     ax2.yaxis.set_major_formatter(
         FuncFormatter(lambda v, _: f"{int(round(v)):,}%" if v >= 1 else "0%")
     )
@@ -185,8 +244,8 @@ def generate_single_column_figures(
     floods_k = [s.total_surface_flooding_m3 / 1000.0 for s in comparisons]
     x = list(range(len(labels)))
     w = 0.36
-    b1 = ax3_top.bar([i - w / 2 for i in x], crit, width=w, label="Críticas (>75–100%)", color="#ef4444")
-    b2 = ax3_top.bar([i + w / 2 for i in x], over, width=w, label="Sobrec. (>100%)", color="#991b1b")
+    b1 = ax3_top.bar([i - w / 2 for i in x], crit, width=w, label="Críticas (>75–100%)", color=RF07[3])
+    b2 = ax3_top.bar([i + w / 2 for i in x], over, width=w, label="Sobrec. (>100%)", color=RF07[4])
     max_b = max(crit + over, default=10)
     for rect in list(b1) + list(b2):
         val = int(round(rect.get_height()))
@@ -205,7 +264,7 @@ def generate_single_column_figures(
     ax3_top.grid(True, axis="y")
     ax3_top.legend(loc="upper left", ncol=2, frameon=True)
 
-    b3 = ax3_bot.bar(x, floods_k, width=0.52, color=["#94A3B8", "#38BDF8", "#FACC15", "#FB923C", "#DC2626"][: len(x)])
+    b3 = ax3_bot.bar(x, floods_k, width=0.52, color=["#B9C6D3", SLATE_LIGHT, SLATE, SLATE_DEEP, CHARCOAL][: len(x)])
     max_fk = max(floods_k, default=10.0)
     for rect, fk in zip(b3, floods_k):
         lbl_f = f"{fk:.1f}k" if fk >= 1.0 else f"{fk * 1000.0:.0f}"
@@ -255,13 +314,13 @@ def generate_max_flow_figure(
     floods = [r.total_surface_flooding_m3 for r in est_rows]
     cap_pct = est_rows[0].result.utilization_cap_pct if est_rows else 120.0
 
-    ax_top.plot(xs, sys_u, marker="o", markersize=3.0, color="#1D4ED8", linewidth=1.7, label="Uso Sis. (% F_max)")
-    ax_top.plot(xs, pipe_u, marker="s", markersize=2.6, linestyle="--", color="#EA580C", linewidth=1.35, label="Máx. Tub. (%)")
-    ax_top.axvline(100.0, color="#6B7280", linestyle=":", linewidth=1.0, label="100% F_max")
+    ax_top.plot(xs, sys_u, marker="o", markersize=3.0, color=SLATE_DEEP, linewidth=1.7, label="Uso Sis. (% F_max)")
+    ax_top.plot(xs, pipe_u, marker="s", markersize=2.6, linestyle="--", color=RF07[2], linewidth=1.35, label="Máx. Tub. (%)")
+    ax_top.axvline(100.0, color=INK_MUTED, linestyle=":", linewidth=1.0, label="100% F_max")
     if cap_pct is not None:
-        ax_top.axhline(cap_pct, color="#991B1B", linestyle="-.", linewidth=1.2, label=f"Tope {cap_pct:.0f}%")
+        ax_top.axhline(cap_pct, color=RF07[4], linestyle="-.", linewidth=1.2, label=f"Tope {cap_pct:.0f}%")
         if xs and max(xs) >= cap_pct:
-            ax_top.axvspan(cap_pct, max(xs) * 1.03, color="#DC2626", alpha=0.07, zorder=0)
+            ax_top.axvspan(cap_pct, max(xs) * 1.03, color=RF07[3], alpha=0.08, zorder=0, linewidth=0)
     top_y = max(sys_u + pipe_u + ([cap_pct] if cap_pct is not None else []) + [115.0])
     ax_top.set_ylim(0.0, top_y * 1.24)
     ax_top.set_ylabel("% Uso", fontsize=6.8)
@@ -272,8 +331,8 @@ def generate_max_flow_figure(
     ax_top.grid(True)
     ax_top.legend(loc="lower right", ncol=2, frameon=True, fontsize=5.6)
 
-    ax_bot.plot(xs, floods, marker="o", markersize=2.8, color="#DC2626", linewidth=1.6, label="Rebose (m³)")
-    ax_bot.fill_between(xs, 0.0, floods, color="#DC2626", alpha=0.14)
+    ax_bot.plot(xs, floods, marker="o", markersize=2.8, color=RF07[3], linewidth=1.6, label="Rebose (m³)")
+    ax_bot.fill_between(xs, 0.0, floods, color=RF07[3], alpha=0.16)
     ax_bot.set_ylim(0.0, max(50.0, max(floods, default=10.0) * 1.25))
     ax_bot.set_xlabel("Demanda de entrada (% de F_max)", fontsize=6.8)
     ax_bot.set_ylabel("Rebose (m³)", fontsize=6.8)
