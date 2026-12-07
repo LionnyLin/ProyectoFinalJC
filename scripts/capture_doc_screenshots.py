@@ -5,18 +5,19 @@
 
 """Generador reproducible de capturas de pantalla para la documentación técnica (PySide6).
 
-Produce 24 capturas en `docs/screenshots/` combinando:
+Produce 28 capturas en `docs/screenshots/` combinando:
 - Vistas globales de ventana (1280x740)
 - Recortes enfocados de paneles/widgets con QWidget.grab() multiplataforma
 - Tarjetas terminales compactas de ejecución real (CSV, CLI y pruebas unitarias)
 """
 
+import argparse
 import os
 import subprocess
 import sys
 import tempfile
 import time
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from PIL import Image, ImageDraw, ImageFont
 from PySide6.QtWidgets import QApplication, QWidget
@@ -117,7 +118,35 @@ def _render_terminal_card(title: str, lines: List[str], filename: str) -> str:
     return path
 
 
-def capture_all_screenshots() -> Dict[str, str]:
+def _configure_qt_platform(force_offscreen: bool = False) -> bool:
+    """Configura QT_QPA_PLATFORM de forma segura para entornos headless/offscreen.
+
+    - Si ``force_offscreen`` es True (``--offscreen``), fuerza ``QT_QPA_PLATFORM=offscreen``.
+    - Si ``QT_QPA_PLATFORM`` ya está definida en el entorno, la respeta sin sobrescribirla.
+    - En Linux/Unix sin servidor gráfico (ni ``DISPLAY`` ni ``WAYLAND_DISPLAY``),
+      activa ``QT_QPA_PLATFORM=offscreen`` automáticamente.
+    Devuelve True si la ejecución opera en modo offscreen.
+    """
+    if force_offscreen:
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        return True
+
+    current = os.environ.get("QT_QPA_PLATFORM", "").strip()
+    if current:
+        return current.lower() == "offscreen"
+
+    if sys.platform not in ("win32", "darwin"):
+        has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        if not has_display:
+            os.environ["QT_QPA_PLATFORM"] = "offscreen"
+            return True
+
+    return False
+
+
+def capture_all_screenshots(offscreen: bool = False) -> Dict[str, str]:
+    is_offscreen = _configure_qt_platform(force_offscreen=offscreen)
+
     from src.gui import theme as gui_theme
     from src.gui.app import BicentenarioSewerApp, ensure_qapplication
     from src.io.data_loader import export_to_csv_dir, load_dataset
@@ -358,7 +387,10 @@ def capture_all_screenshots() -> Dict[str, str]:
 
     # 04_3. Suite de pruebas unitarias
     env = dict(os.environ)
-    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if is_offscreen:
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    else:
+        env.setdefault("QT_QPA_PLATFORM", "offscreen")
     proc_test = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=150,
@@ -377,5 +409,19 @@ def capture_all_screenshots() -> Dict[str, str]:
     return shots
 
 
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Genera las capturas de pantalla de documentación en docs/screenshots/."
+    )
+    parser.add_argument(
+        "--offscreen",
+        action="store_true",
+        help="Fuerza QT_QPA_PLATFORM=offscreen para ejecución sin entorno gráfico.",
+    )
+    args = parser.parse_args(argv)
+    capture_all_screenshots(offscreen=args.offscreen)
+    return 0
+
+
 if __name__ == "__main__":
-    capture_all_screenshots()
+    raise SystemExit(main())

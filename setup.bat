@@ -3,10 +3,20 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 set "VENV_PY=.venv\Scripts\python.exe"
-if exist "%VENV_PY%" if exist ".venv\.deps_ok" (
+set "REQ_SIG="
+set "SAVED_SIG="
+set "DEPS_CHANGED=0"
+if exist "requirements.txt" (
+    for %%A in (requirements.txt) do set "REQ_SIG=%%~zA_%%~tA"
+)
+if exist ".venv\.deps_ok" (
+    set /p "SAVED_SIG="<".venv\.deps_ok"
+)
+if exist "%VENV_PY%" if not "%REQ_SIG%"=="" if "%SAVED_SIG%"=="%REQ_SIG%" (
     if /I "%~1"=="--test" goto :run_tests
     goto :run_app
 )
+if exist ".venv\.deps_ok" set "DEPS_CHANGED=1"
 
 echo ========================================================
 echo  Preparando ambiente - Simulador Ciudad Bicentenario
@@ -61,12 +71,18 @@ if errorlevel 1 (
 set "VENV_PY=.venv\Scripts\python.exe"
 
 echo [3/4] Verificando e instalando dependencias ^(PySide6, matplotlib, etc.^)...
+if "%DEPS_CHANGED%"=="1" (
+    echo       Cambios detectados en requirements.txt. Actualizando dependencias...
+    goto :install_deps
+)
 "%VENV_PY%" -c "import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, openpyxl, matplotlib, matplotlib.backends.backend_qtagg, docx, lxml, PIL" >nul 2>&1
 if not errorlevel 1 (
     echo       Dependencias previas detectadas en .venv ^(PySide6, matplotlib, etc.^).
-    echo ok> ".venv\.deps_ok"
+    call :write_deps_sig
     goto :after_verify
 )
+
+:install_deps
 
 echo       Actualizando pip, setuptools y wheel...
 "%VENV_PY%" -m pip install %PIP_OPTS% --upgrade pip setuptools wheel >nul 2>&1
@@ -102,7 +118,7 @@ if errorlevel 1 (
     echo [ERROR] Faltan modulos requeridos ^(verifica PySide6 o dependencias^).
     exit /b 1
 )
-echo ok> ".venv\.deps_ok"
+call :write_deps_sig
 
 :after_verify
 if /I "%~1"=="--test" goto :run_tests
@@ -119,6 +135,18 @@ echo.
 echo Ejecutando pruebas unitarias...
 "%VENV_PY%" -m unittest discover -s tests -v
 exit /b %ERRORLEVEL%
+
+:: --------------------------------------------------------
+:: Subrutina: guardar firma nativa de requirements.txt
+:: --------------------------------------------------------
+:write_deps_sig
+if exist "requirements.txt" (
+    for %%A in (requirements.txt) do set "REQ_SIG=%%~zA_%%~tA"
+)
+if not "%REQ_SIG%"=="" (
+    > ".venv\.deps_ok" echo %REQ_SIG%
+)
+exit /b 0
 
 :: --------------------------------------------------------
 :: Subrutina: buscar Python >= 3.11 en PATH y rutas comunes

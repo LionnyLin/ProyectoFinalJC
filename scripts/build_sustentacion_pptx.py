@@ -1,3 +1,8 @@
+# Elaborado por:
+# DANIEL ESTEBAN BORRE CARO - 0222510016
+# LIONNY LIN LI - 0222510050
+# MARIA ALEJANDRA RAMOS NAIZIR - 0222510006
+
 """Generador de presentación detallada de sustentación (40 diapositivas 16:9).
 
 Sigue la estructura editorial de portada + índice general + 6 mini-portadas
@@ -11,23 +16,67 @@ Salida: ``docs/Sustentacion_Ciudad_Bicentenario.pptx``
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
 
 from PIL import Image
-from pptx import Presentation
-from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
-from pptx.oxml import parse_xml
-from pptx.oxml.ns import nsdecls
-from pptx.util import Inches, Pt
+
+try:
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.oxml import parse_xml
+    from pptx.oxml.ns import nsdecls
+    from pptx.util import Inches, Pt
+except ImportError as exc:
+    raise ImportError(
+        "Falta la dependencia 'python-pptx'. Instálala con: pip install python-pptx"
+    ) from exc
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SCREENSHOTS = ROOT / "docs" / "screenshots"
 FIGURES = ROOT / "docs" / "figuras"
 OUT_PPTX = ROOT / "docs" / "Sustentacion_Ciudad_Bicentenario.pptx"
+
+REQUIRED_SCREENSHOTS = (
+    "00_vista_general.png",
+    "01_1_subpasos_transit.png",
+    "01_2_almacenamiento_rebose.png",
+    "01_3a_intervencion_mapa.png",
+    "01_3b_antes_despues.png",
+    "01_4_reglas_gui.png",
+    "02_1a_bfs_queue.png",
+    "02_1b_dfs_stack.png",
+    "02_2_aguas_arriba_aislar.png",
+    "02_3_nodos_desconectados.png",
+    "02_4_composicion_fuentes.png",
+    "02_5_persistencia_sobrecarga.png",
+    "02_6_ford_fulkerson_estimacion.png",
+    "03_1a_modo_instantaneo.png",
+    "03_1b_modo_pico.png",
+    "03_1c_modo_sobrecarga.png",
+    "03_2_canvas_zoom_rebose.png",
+    "03_3a_hidrograma_twinx.png",
+    "03_3b_perfil_longitudinal.png",
+    "03_4_recorrido_guiado.png",
+    "03_5a_comparacion_escenarios.png",
+    "03_5b_ui_compacta.png",
+    "03_6a_vista_3d_cuenca.png",
+    "03_6b_vista_3d_algoritmos.png",
+    "03_6c_visor_3d_tramo.png",
+    "04_1_carga_export_csv.png",
+    "04_2_cli_reportes.png",
+    "04_3_tests_suite.png",
+)
+REQUIRED_FIGURES = (
+    "fig1_hidrograma_ptar.png",
+    "fig2_top5_utilizacion.png",
+    "fig3_comparacion_escenarios.png",
+    "fig4_estimacion_ford_fulkerson.png",
+)
 
 TOTAL_SLIDES = 40
 SLIDE_W = 13.333
@@ -376,6 +425,36 @@ def add_pill(
     )
 
 
+def _format_asset_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def _validate_required_assets() -> None:
+    """Verifica que existan todas las capturas y figuras requeridas antes de armar el PPTX."""
+    missing_shots = [SCREENSHOTS / name for name in REQUIRED_SCREENSHOTS if not (SCREENSHOTS / name).is_file()]
+    missing_figs = [FIGURES / name for name in REQUIRED_FIGURES if not (FIGURES / name).is_file()]
+    if not missing_shots and not missing_figs:
+        return
+
+    parts: list[str] = ["Faltan imágenes requeridas para generar la presentación:"]
+    if missing_shots:
+        shot_list = ", ".join(_format_asset_path(p) for p in missing_shots)
+        parts.append(
+            f"- Capturas faltantes ({len(missing_shots)}): {shot_list}\n"
+            "  Regenéralas con: python scripts/capture_doc_screenshots.py"
+        )
+    if missing_figs:
+        fig_list = ", ".join(_format_asset_path(p) for p in missing_figs)
+        parts.append(
+            f"- Figuras faltantes ({len(missing_figs)}): {fig_list}\n"
+            "  Regenéralas con: python -m src.simulation.charts_export"
+        )
+    raise FileNotFoundError("\n".join(parts))
+
+
 def add_picture_fit(
     slide,
     img_path: Path,
@@ -389,6 +468,15 @@ def add_picture_fit(
     caption: Optional[str] = None,
     dark: bool = False,
 ):
+    if not img_path.is_file():
+        hint = (
+            "python -m src.simulation.charts_export"
+            if img_path.parent == FIGURES
+            else "python scripts/capture_doc_screenshots.py"
+        )
+        raise FileNotFoundError(
+            f"No se encontró la imagen requerida: {img_path}. Regenérala con: {hint}"
+        )
     if bg_fill is not None or border_color is not None:
         add_rect(slide, x, y, max_w, max_h, fill=bg_fill, line=border_color, line_pt=0.75)
 
@@ -494,12 +582,7 @@ def add_table_styled(
         _set_cell_border(cell, _rgb_hex(SLATE_BRIGHT if dark else SLATE), "12700")
         p = cell.text_frame.paragraphs[0]
         p.alignment = aligns[c_idx] if aligns else PP_ALIGN.LEFT
-        run = p.add_run()
-        run.text = h_text
-        run.font.name = FONT_MONO
-        run.font.size = Pt(8.3)
-        run.font.bold = True
-        run.font.color.rgb = hdr_txt
+        _append_math_runs(p, h_text, FONT_MONO, 8.3, hdr_txt, bold=True)
 
     for r_idx, row in enumerate(rows, start=1):
         fill_c = row_a if r_idx % 2 == 1 else row_b
@@ -516,13 +599,10 @@ def add_table_styled(
             p = cell.text_frame.paragraphs[0]
             p.alignment = aligns[c_idx] if aligns else PP_ALIGN.LEFT
             p.line_spacing = 1.12
-            run = p.add_run()
-            run.text = val
             is_mono = c_idx in mono_cols
-            run.font.name = FONT_MONO if is_mono else FONT_BODY
-            run.font.size = Pt(font_size)
-            run.font.bold = (c_idx == 0)
-            run.font.color.rgb = txt_mono_col if is_mono else (IVORY if (dark and c_idx == 0) else txt_col)
+            cell_font = FONT_MONO if is_mono else FONT_BODY
+            cell_color = txt_mono_col if is_mono else (IVORY if (dark and c_idx == 0) else txt_col)
+            _append_math_runs(p, val, cell_font, font_size, cell_color, bold=(c_idx == 0))
     return tbl_shape
 
 
@@ -633,6 +713,8 @@ def add_section_divider(
 # Construcción de las 40 diapositivas
 # =============================================================================
 def build_presentation(output_path: Path = OUT_PPTX) -> Path:
+    output_path = Path(output_path)
+    _validate_required_assets()
     prs = Presentation()
     prs.slide_width = Inches(SLIDE_W)
     prs.slide_height = Inches(SLIDE_H)
@@ -678,8 +760,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     kpis_s1 = [
         ("46", "Vértices DAG"),
         ("59", "Tuberías · 19.16 km"),
-        ("0.359", "m³/s F_max (FF)"),
-        ("56/56", "Pruebas OK"),
+        ("0.359", "m³/s F_{max} (FF)"),
+        ("57/57", "Pruebas OK"),
     ]
     kx = 0.58
     for val, lbl in kpis_s1:
@@ -755,8 +837,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
          "Anatomía DAG, diccionario de datos, 6 estructuras desde cero y respaldo de Manning."),
         ("04", "Slides 16–23", "ALG · MOTOR", "Algoritmos y Motor Hidráulico",
          "BFS/DFS/Kahn, Ford-Fulkerson, reparto 1/8 (48.5 ha), traza Nodo 20 y control defensivo."),
-        ("05", "Slides 25–34", "2D · 3D · 56T", "Resultados, Vista 2D/3D y Evidencias",
-         "Comparativa E1–E5, modos 2D, módulo 3D nativo, intervenciones, DOCX OMML y 56 tests."),
+        ("05", "Slides 25–34", "2D · 3D · 57T", "Resultados, Vista 2D/3D y Evidencias",
+         "Comparativa E1–E5, modos 2D, módulo 3D nativo, intervenciones, DOCX OMML y 57 tests."),
         ("06", "Slides 36–40", "DEMO · Q&A", "Conclusiones, Demo y Respaldo Técnico",
          "Impacto técnico, guion cronometrado en vivo (12 min) y 10 preguntas frecuentes Q&A."),
     ]
@@ -849,7 +931,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         ("01", "Escorrentía pluvial vs. capacidad sanitaria",
          "Una lluvia moderada (30 mm/h sobre 388 ha) genera 24.27 m³/s, superando 67.5× el flujo máximo que soporta la red instalada (Ø 8\"–20\")."),
         ("02", "Tránsito realista sin teletransporte",
-         "El agua no puede cruzar 19.16 km en un instante: requiere velocidades Manning, retardos t_i = L_i/V_i e invariancia al variar Δt."),
+         "El agua no puede cruzar 19.16 km en un instante: requiere velocidades Manning, retardos t_{i} = L_{i}/V_{i} e invariancia al variar Δt."),
         ("03", "Rigor algorítmico sin cajas negras",
          "Prohibición expresa de delegar grafos, colas o heaps en NetworkX, deque o heapq; cada estructura y recorrido debe auditarse desde cero."),
         ("04", "Visibilidad espacial y diagnóstico de fallas",
@@ -918,7 +1000,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         ("15%", "BFS, DFS, Kahn y consultas"),
         ("15%", "Utilización y sobrecargas"),
         ("10%", "GUI PySide6 (2D + 3D nativo)"),
-        ("10%", "56 pruebas unitarias (unittest)"),
+        ("10%", "57 pruebas unitarias (unittest)"),
         ("05%", "Documentación y sustentación"),
     ]
     ry = 4.34
@@ -1049,7 +1131,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         ("Núcleo propio sin librerías de grafos",
          "Todas las estructuras (HashTable, LinkedList, Queue, Stack, PriorityQueue, DirectedGraph) operan sin NetworkX ni heapq, permitiendo auditar cada operación O(1)/O(log n)."),
         ("Sub-pasos continuos + tope físico 120%",
-         "Subdividir en Δt_sim ≤ 10s elimina teletransporte y dependencia de Δt; acotar entradas al 120% evita utilizaciones irreales (>5,000%) derivando el exceso a rebose."),
+         "Subdividir en Δt_{sim} ≤ 10s elimina teletransporte y dependencia de Δt; acotar entradas al 120% evita utilizaciones irreales (>5,000%) derivando el exceso a rebose."),
         ("Motor 3D nativo sobre QPainter puro",
          "Sin PyOpenGL ni drivers GPU: determinista en cualquier Windows en aula, ejecutable headless en pruebas unitarias y ~1–2 ms por cuadro."),
     ]
@@ -1082,7 +1164,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     # Peldaño 3 (arriba-der, oscuro)
     add_card(s9, 8.42, 1.72, 4.36, 1.50, fill=DARK_BG, border=DARK_BORDER)
     add_textbox(s9, 8.60, 1.92, 0.88, 0.44, "N3", font=FONT_DISPLAY, size=22, color=SLATE_BRIGHT)
-    add_textbox(s9, 9.52, 1.90, 3.12, 1.15, "Nivel Avanzado (5.0)\nFord-Fulkerson (F_max), Vista 3D nativa (HGL + recesión), cirugía en vivo y DOCX OMML.", font=FONT_BODY, size=9.8, color=IVORY_SOFT, line_spacing=1.18)
+    add_textbox(s9, 9.52, 1.90, 3.12, 1.15, "Nivel Avanzado (5.0)\nFord-Fulkerson (F_{max}), Vista 3D nativa (HGL + recesión), cirugía en vivo y DOCX OMML.", font=FONT_BODY, size=9.8, color=IVORY_SOFT, line_spacing=1.18)
 
     # -------------------------------------------------------------------------
     # SLIDE 10 · MINI-PORTADA SECCIÓN 03 (Dark)
@@ -1146,7 +1228,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         5.05,
         2.36,
         [
-            {"runs": [("• Atributos hidráulicos: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("pipe_id (P1–P59), longitud L_i (19,163.57 m totales), diámetro D_i (8\"–20\"), rugosidad n=0.015, pendiente S=0.01 m/m y Q_max.", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 7},
+            {"runs": [("• Atributos hidráulicos: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("pipe_id (P1–P59), longitud L_{i} (19,163.57 m totales), diámetro D_{i} (8\"–20\"), rugosidad n=0.015, pendiente S=0.01 m/m y Q_{max}.", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 7},
             {"runs": [("• Doble lista de adyacencia: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("_adj (directa) para avanzar aguas abajo y _radj (inversa) para trazado aguas arriba y BFS desde PTAR 31.", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 7},
             {"runs": [("• Creación automática: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("add_pipe() registra nodos intermedios faltantes como 'manhole' preservando orden de inserción.", FONT_BODY, 9.6, INK_BODY, False)]},
         ],
@@ -1306,7 +1388,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         [
             {"runs": [("• Carga dual: ", FONT_BODY_SEMI, 10, IVORY, True), ("load_dataset() lee indistintamente DataSetBicentenario.xlsx o carpeta data/csv/.", FONT_BODY, 10, IVORY_SOFT, False)], "space_after": 6},
             {"runs": [("• Exportación reversible: ", FONT_BODY_SEMI, 10, IVORY, True), ("export_to_csv_dir() genera los 6 archivos CSV normalizados sin pérdida de precisión.", FONT_BODY, 10, IVORY_SOFT, False)], "space_after": 6},
-            {"runs": [("• Respaldo automático: ", FONT_BODY_SEMI, 10, IVORY, True), ("si un dataset externo omite Q_max, lo calcula por Manning (n, D, S).", FONT_BODY, 10, SILVER, False)]},
+            {"runs": [("• Respaldo automático: ", FONT_BODY_SEMI, 10, IVORY, True), ("si un dataset externo omite Q_{max}, lo calcula por Manning (n, D, S).", FONT_BODY, 10, SILVER, False)]},
         ],
     )
 
@@ -1487,7 +1569,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
 
     add_card(s18, 0.55, 1.24, 4.88, 1.48, fill=DARK_CARD, border=DARK_BORDER, accent_top=UTIL_RED, accent_thickness=0.06)
     add_textbox(s18, 0.76, 1.38, 4.50, 0.24, "FLUJO MÁXIMO GLOBAL DEL SISTEMA (EDMONDS-KARP)", font=FONT_MONO, size=8.3, color=SLATE_BRIGHT, bold=True)
-    add_textbox(s18, 0.76, 1.66, 2.95, 0.56, "F_max = 0.35915 m³/s", font=FONT_DISPLAY, size=21.5, color=IVORY)
+    add_textbox(s18, 0.76, 1.66, 2.95, 0.56, "F_{max} = 0.35915 m³/s", font=FONT_DISPLAY, size=21.5, color=IVORY)
     add_pill(s18, 3.82, 1.76, 1.42, 0.34, "359.15 L/s", fill=DARK_BG, text_color=SLATE_BRIGHT, border=DARK_BORDER, size=9.0)
     add_textbox(s18, 0.76, 2.28, 4.50, 0.34, "Súper-fuente → 8 fuentes · Súper-sumidero 31 · Queue propia", font=FONT_BODY, size=9.0, color=SILVER)
 
@@ -1528,8 +1610,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         1.42,
         [
             {"runs": [("• Tope físico 120%: ", FONT_BODY_SEMI, 9.4, IVORY, True), ("admisión máxima de 0.59427 m³/s; el exceso rebosa en rejilla.", FONT_BODY, 9.4, IVORY_SOFT, False)], "space_after": 5},
-            {"runs": [("• Preset E3 = F_max: ", FONT_BODY_SEMI, 9.4, SLATE_BRIGHT, True), ("ajusta ingreso pluvial (~1.48%) para igualar F_max.", FONT_BODY, 9.4, IVORY_SOFT, False)], "space_after": 5},
-            {"runs": [("• Extra % F_max: ", FONT_BODY_SEMI, 9.4, SLATE_BRIGHT, True), ("evalúa 0–200% de F_max (doble clic simula).", FONT_BODY, 9.4, IVORY_SOFT, False)]},
+            {"runs": [("• Perfil 'Calibrar a F_{max}': ", FONT_BODY_SEMI, 9.4, SLATE_BRIGHT, True), ("ajusta ingreso pluvial (~1.48%) para igualar F_{max}.", FONT_BODY, 9.4, IVORY_SOFT, False)], "space_after": 5},
+            {"runs": [("• Extra % F_{max}: ", FONT_BODY_SEMI, 9.4, SLATE_BRIGHT, True), ("evalúa 0–200% de F_{max} (doble clic simula).", FONT_BODY, 9.4, IVORY_SOFT, False)]},
         ],
     )
 
@@ -1543,7 +1625,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         border_color=DARK_BORDER,
         bg_fill=WHITE,
         pad=0.06,
-        caption="Curva de saturación por % de F_max (meseta 120%).",
+        caption="Curva de saturación por % de F_{max} (meseta 120%).",
         dark=False,
     )
     add_card(s18, 5.62, 4.94, 4.10, 1.88, fill=DARK_CARD_ALT, border=DARK_BORDER, accent_left=UTIL_RED, accent_thickness=0.06)
@@ -1554,7 +1636,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         5.34,
         3.74,
         1.36,
-        "• A 100% F_max (0.359 m³/s), la red global está en límite crítico sin desborde masivo.\n• Al superar 120% F_max, la línea roja alcanza la meseta física y todo aporte adicional se convierte en rebose.",
+        "• A 100% F_{max} (0.359 m³/s), la red global está en límite crítico sin desborde masivo.\n• Al superar 120% F_{max}, la línea roja alcanza la meseta física y todo aporte adicional se convierte en rebose.",
         font=FONT_BODY,
         size=9.3,
         color=IVORY_SOFT,
@@ -1630,9 +1712,9 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         4.16,
         3.44,
         [
-            {"runs": [("• Bifurcaciones (split_rule): ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("en nodos como 6 (P4, P5) o 9 (P12, P13) reparte 'Proporcional' a Q_max,ef (defecto) o 'Equitativa' (1/k).", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 9},
+            {"runs": [("• Bifurcaciones (split_rule): ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("en nodos como 6 (P4, P5) o 9 (P12, P13) reparte 'Proporcional' a Q_{max,ef} (defecto) o 'Equitativa' (1/k).", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 9},
             {"runs": [("• Horizonte y tormenta: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("90 min totales (60 min lluvia + 30 min drenaje post-tormenta), paso Δt = 1.0 min.", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 9},
-            {"runs": [("• Presets e ingreso: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("f_ing = 100% y Q_san = 0.0 m³/s (Guía 100%), o botón E3 = F_max (~1.48%).", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 9},
+            {"runs": [("• Perfiles e ingreso: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("f_{ing} = 100% y Q_{san} = 0.0 m³/s (Lluvia real (100%)), o botón 'Calibrar a F_{max}' (~1.48%).", FONT_BODY, 9.6, INK_BODY, False)], "space_after": 9},
             {"runs": [("• Tope físico: ", FONT_BODY_SEMI, 9.8, INK_DARK, True), ("120% configurable.", FONT_BODY, 9.6, INK_BODY, False)]},
         ],
     )
@@ -1647,7 +1729,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         border_color=BORDER_LIGHT,
         bg_fill=WHITE,
         pad=0.06,
-        caption="Panel de parámetros y presets.",
+        caption="Panel de parámetros y perfiles.",
         dark=False,
     )
 
@@ -1895,8 +1977,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         ]),
         ("MOTOR HIDRÁULICO Y CIERRE", [
             ("Tope físico ≥ 100%", "Valida config.max_physical_utilization_pct ≥ 100 y modo de admisión válido."),
-            ("Obstrucción al 100%", "Fija Q_max,ef = 0 y is_closed = True sin lanzar ZeroDivisionError."),
-            ("Sub-paso adaptativo", "Si existe tramo muy corto, recorta Δt_sim ≤ 0.25·t_min automáticamente."),
+            ("Obstrucción al 100%", "Fija Q_{max,ef} = 0 y is_closed = True sin lanzar ZeroDivisionError."),
+            ("Sub-paso adaptativo", "Si existe tramo muy corto, recorta Δt_{sim} ≤ 0.25·t_{min} automáticamente."),
             ("Desacople de charcos", "active_surface_ponding_m3 decae visualmente sin alterar surface_flooding_m3."),
             ("Líneas base preservadas", "previous_result se mantiene inmutable al re-simular intervenciones."),
         ]),
@@ -1943,7 +2025,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         5,
         "RESULTADOS, VISTA 2D/3D Y EVIDENCIAS",
         "Resultados, Visualización\n2D/3D y Evidencias",
-        "Comparativa E1–E5, modos cartográficos 2D, motor 3D nativo, intervenciones en vivo, reportes OMML y 56 pruebas.",
+        "Comparativa E1–E5, modos cartográficos 2D, motor 3D nativo, intervenciones en vivo, reportes OMML y 57 pruebas.",
         [
             ("Slide 25 ·", "Comparación Escenarios E1–E5"),
             ("Slide 26 ·", "Cuellos de Botella y Persistencia"),
@@ -1954,7 +2036,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
             ("Slide 31 ·", "Gráficas Analíticas Matplotlib"),
             ("Slide 32 ·", "Tour Guiado y UI Responsiva"),
             ("Slide 33 ·", "Reportes CLI y DOCX OMML"),
-            ("Slide 34 ·", "Suite de 56 Pruebas Unitarias"),
+            ("Slide 34 ·", "Suite de 57 Pruebas Unitarias"),
         ],
         24,
     )
@@ -1967,7 +2049,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         s25,
         "25 · RESULTADOS COMPARATIVOS (E1–E5)",
         25,
-        "Configuración oficial: f_ing = 100%, tope 120%, reparto por capacidad y horizonte 90 min",
+        "Configuración oficial: f_{ing} = 100%, tope 120%, reparto por capacidad y horizonte 90 min",
         dark=False,
     )
     add_slide_title(s25, "Comparación de los 5 Escenarios Oficiales (E1–E5)", dark=False)
@@ -1978,7 +2060,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         1.22,
         12.23,
         2.26,
-        headers=("ESCENARIO", "INTENSIDAD", "DEMANDA RACIONAL", "USO SIST. (F_MAX)", "CRÍTICAS (>75%)", "SOBREC. (>100%)", "PICO PTAR 31", "REBOSE TOTAL"),
+        headers=("ESCENARIO", "INTENSIDAD", "DEMANDA RACIONAL", "USO SIST. (F_{max})", "CRÍTICAS (>75%)", "SOBREC. (>100%)", "PICO PTAR 31", "REBOSE TOTAL"),
         rows=[
             ("E1 · Tiempo seco", "0 mm/h", "0.000 m³/s", "0.0 %", "0", "0", "0.0000 m³/s", "0.00 m³"),
             ("E2 · Lluvia ligera", "10 mm/h", "8.090 m³/s", "120.0 % (tope)", "20", "18", "0.3078 m³/s", "27,886.95 m³"),
@@ -2028,7 +2110,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         4.14,
         2.84,
         2.56,
-        "Incluso una lluvia ligera (10 mm/h sobre 388 ha) genera 8.09 m³/s: más de 22× el F_max de la red sanitaria (0.35915 m³/s).\n\nEn E2–E5 las cabeceras saturan al 120%, la PTAR se estabiliza en 0.3078 m³/s y el exceso rebosa en superficie.",
+        "Incluso una lluvia ligera (10 mm/h sobre 388 ha) genera 8.09 m³/s: más de 22× el F_{max} de la red sanitaria (0.35915 m³/s).\n\nEn E2–E5 las cabeceras saturan al 120%, la PTAR se estabiliza en 0.3078 m³/s y el exceso rebosa en superficie.",
         font=FONT_BODY,
         size=10.0,
         color=IVORY_SOFT,
@@ -2220,7 +2302,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
 
     features_3d = [
         ("Cámara Orbital + HUD", "OrbitCamera (yaw/pitch), paneo, zoom, opacidad Suelo (0/45/100%) y Escala Z (1x/3x/5x)."),
-        ("Hidráulica Subterránea 3D", "Cápsulas enterradas por D_ef, fustes de pozos, tanque cilíndrico PTAR 31 y línea HGL azul."),
+        ("Hidráulica Subterránea 3D", "Cápsulas enterradas por D_{ef}, fustes de pozos, tanque cilíndrico PTAR 31 y línea HGL azul."),
         ("Partículas y Recesión", "Partículas 3D con velocidad Manning + charcos transitorios con decaimiento post-tormenta (τ = 18 min)."),
         ("Algoritmos y Picking en 3D", "Proyección directa de BFS/DFS y Corte Mínimo (CORTE) con selección bidireccional 2D/3D/tablas."),
         ("Visor 3D de Tramo (Inspector)", "Corte longitudinal rotable con lámina de agua, obstrucción y tapón físico al 100% sin div/0."),
@@ -2368,7 +2450,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         border_color=BORDER_LIGHT,
         bg_fill=WHITE,
         pad=0.06,
-        caption="Perfil longitudinal Q vs Q_max → PTAR 31.",
+        caption="Perfil longitudinal Q vs Q_{max} → PTAR 31.",
         dark=False,
     )
     add_picture_fit(
@@ -2511,17 +2593,17 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     )
 
     # -------------------------------------------------------------------------
-    # SLIDE 34 · SUITE DE 56 PRUEBAS UNITARIAS (Light)
+    # SLIDE 34 · SUITE DE 57 PRUEBAS UNITARIAS (Light)
     # -------------------------------------------------------------------------
     s34 = prs.slides.add_slide(blank)
     add_chrome(
         s34,
-        "34 · VALIDACIÓN AUTOMATIZADA (56/56 OK)",
+        "34 · VALIDACIÓN AUTOMATIZADA (57/57 OK)",
         34,
         "Suite completa en tests/ ejecutable en modo offscreen y setup.bat con auto-instalación Python 3.12",
         dark=False,
     )
-    add_slide_title(s34, "Validación Integral: Suite de 56 Pruebas Unitarias", dark=False)
+    add_slide_title(s34, "Validación Integral: Suite de 57 Pruebas Unitarias", dark=False)
 
     add_table_styled(
         s34,
@@ -2537,8 +2619,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
             ("test_simulation.py", "11", "Invariancia Δt, no-teletransporte, tope 120%, masa, recesión"),
             ("test_view3d.py", "6", "Bellman-Ford/IDW, guardia %, OrbitCamera, 3D offscreen"),
             ("test_docx_exporter.py", "3", "Generación DOCX, OMML, figuras 3.5×2.8 in, ticks symlog"),
-            ("test_gui.py", "18", "PySide6, 3 breakpoints, Tour, FF tab, intervenciones, 3D"),
-            ("TOTAL SUITE", "56", "56 / 56 OK · Sin pruebas omitidas ni relajadas"),
+            ("test_gui.py", "19", "PySide6, 3 breakpoints, Tour, FF tab, intervenciones, 3D"),
+            ("TOTAL SUITE", "57", "57 / 57 OK · Sin pruebas omitidas ni relajadas"),
         ],
         col_widths=(1.95, 0.65, 2.75),
         dark=False,
@@ -2573,7 +2655,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         border_color=BORDER_LIGHT,
         bg_fill=WHITE,
         pad=0.07,
-        caption="Ejecución completa de las 56 pruebas unitarias en unittest (OK).",
+        caption="Ejecución completa de las 57 pruebas unitarias en unittest (OK).",
         dark=False,
     )
 
@@ -2617,7 +2699,7 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     conclusions = [
         ("Estructuras y Grafos", "Evitar cajas negras externas (NetworkX / heapq / deque).", "6 estructuras desde cero en src/data_structures/ + DAG Kahn (46/46)."),
         ("Hidrología y Tránsito", "Evitar teletransporte del agua y resultados dependientes de Δt.", "Sub-pasos ≤ 10s + PriorityQueue temporal + error de masa ~10⁻⁹ m³."),
-        ("Capacidad del Sistema", "Escenarios E2–E5 superan 22×–225× la red sanitaria (8\"–20\").", "Ford-Fulkerson (0.35915 m³/s), corte mínimo, tope 120% y modos F_max."),
+        ("Capacidad del Sistema", "Escenarios E2–E5 superan 22×–225× la red sanitaria (8\"–20\").", "Ford-Fulkerson (0.35915 m³/s), corte mínimo, tope 120% y modos F_{max}."),
         ("Visualización 2D / 3D", "Comprender cotas, líneas HGL, reboses y bloqueos en aula.", "Motor QPainter 3D nativo (0 deps OpenGL) + Visor 3D de tramo + recesión."),
     ]
     cy = 1.74
@@ -2669,10 +2751,10 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         rows=[
             ("00:00–01:30", "1. Grafo 2D y Estructuras", "Abrir python main.py (Esc. 3 en 2D). Mostrar barra superior, controles y leyenda 5 colores.", "Red DAG (46 nodos, 59 tramos, 19.16 km), 8 fuentes → PTAR 31, y 6 estructuras propias en src/data_structures/."),
             ("01:30–03:00", "2. BFS / DFS Animados", "Ir a Recorridos, buscar 'ptar', ejecutar Animar recorrido con BFS y luego DFS.", "Demostrar Cola (Queue FIFO) por niveles vs. Pila (Stack LIFO) + backtracking, y validación Kahn (46/46)."),
-            ("03:00–04:30", "3. Simulación Temporal", "Pulsar Reproducir (Esc. 3), detener en t = 1 min y luego t = 40 min; cambiar a Uniforme (1/8).", "Método Racional, t_i = L_i/V_i en PriorityQueue (PTAR=0 en t=1), 1/8 = 48.5 ha/fuente, pozos 4.0 m³ y masa ~10⁻⁹."),
+            ("03:00–04:30", "3. Simulación Temporal", "Pulsar Reproducir (Esc. 3), detener en t = 1 min y luego t = 40 min; cambiar a Uniforme (1/8).", "Método Racional, t_{i} = L_{i}/V_{i} en PriorityQueue (PTAR=0 en t=1), 1/8 = 48.5 ha/fuente, pozos 4.0 m³ y masa ~10⁻⁹."),
             ("04:30–06:00", "4. Modos y Escenarios", "Alternar Instantáneo O(t), Pico Máximo y Min. Sobrecarga; abrir Críticas y Comparación.", "Cuellos recurrentes (P31, P39, P43, P25, P3), desempate por demand_ratio y comportamiento E1–E5."),
             ("06:00–08:30", "5. Vista 3D Nativa", "Conmutar a 3D (2D | 3D): orbitar, Suelo (0/45/100%), Escala Z (1x–5x) y reproducir hasta t > 60 min.", "QPainter 3D sin OpenGL, cotas Bellman-Ford + IDW, hillshading, HGL, tanque PTAR 31 y recesión de charcos."),
-            ("08:30–12:00", "6. FF, P29 100% y Tests", "Resaltar Ford-Fulkerson en 3D + tab Flujo Máx.; en P29 aplicar 100% en Visor 3D + Antes/Después + 56 tests.", "F_max=0.35915, corte mínimo, tapón físico 100% sin div/0, nodos aislados y 56/56 pruebas OK."),
+            ("08:30–12:00", "6. FF, P29 100% y Tests", "Resaltar Ford-Fulkerson en 3D + tab Flujo Máx.; en P29 aplicar 100% en Visor 3D + Antes/Después + 57 tests.", "F_{max}=0.35915, corte mínimo, tapón físico 100% sin div/0, nodos aislados y 57/57 pruebas OK."),
         ],
         col_widths=(1.25, 2.05, 4.33, 4.60),
         dark=False,
@@ -2712,11 +2794,11 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
         ("Q1", "¿Usaron NetworkX, collections.deque o heapq?",
          "No. Las 6 estructuras exigidas (DirectedGraph, HashTable, LinkedList, Queue, Stack, PriorityQueue) están implementadas desde cero en src/data_structures/. Incluso bfs, dfs, Kahn y ford_fulkerson_max_flow operan directamente sobre nuestras clases. PySide6, Matplotlib, openpyxl y python-docx solo cubren GUI e I/O."),
         ("Q2", "¿Por qué no usar EPA SWMM o ecuaciones de Saint-Venant?",
-         "Como indica la Sección 15 de GuiaDocente.md, el proyecto tiene enfoque académico en estructuras de datos y algoritmos (no hidrodinámica de lámina libre/presión). Nuestro tránsito cinemático por Manning t_i = L_i/V_i con PriorityQueue captura retardo físico, almacenamiento en pozos y balance de masa exacto."),
+         "Como indica la Sección 15 de GuiaDocente.md, el proyecto tiene enfoque académico en estructuras de datos y algoritmos (no hidrodinámica de lámina libre/presión). Nuestro tránsito cinemático por Manning t_{i} = L_{i}/V_{i} con PriorityQueue captura retardo físico, almacenamiento en pozos y balance de masa exacto."),
         ("Q3", "¿Consideraron dividir el área en ~48.5 ha por nodo fuente?",
-         "Sí. En 'Reparto fuentes' ofrecemos el modo 'Uniforme (1/8)' (source_distribution='equal'), que asigna 1/8 del caudal de la cuenca (388.0 ha / 8 = 48.5 ha por fuente). Además ofrecemos por defecto 'Por capacidad', que pondera según Q_max saliente para respetar cabeceras de 8\" frente a 12\"–14\"."),
+         "Sí. En 'Reparto fuentes' ofrecemos el modo 'Uniforme (1/8)' (source_distribution='equal'), que asigna 1/8 del caudal de la cuenca (388.0 ha / 8 = 48.5 ha por fuente). Además ofrecemos por defecto 'Por capacidad', que pondera según Q_{max} saliente para respetar cabeceras de 8\" frente a 12\"–14\"."),
         ("Q4", "¿Por qué en lluvia moderada (E3) satura al 120% y todo rebosa?",
-         "Porque el Método Racional sobre 388 ha con C=0.75 e I=30 mm/h produce 24.27 m³/s, mientras que la red sanitaria tiene F_max = 0.35915 m³/s (67.5× menor) y cabeceras de 0.4952 m³/s. Para estudiar carga parcial incluimos el preset 'E3 = F_max' (~1.48%) y el escenario 'Extra: % F_max'."),
+         "Porque el Método Racional sobre 388 ha con C=0.75 e I=30 mm/h produce 24.27 m³/s, mientras que la red sanitaria tiene F_{max} = 0.35915 m³/s (67.5× menor) y cabeceras de 0.4952 m³/s. Para estudiar carga parcial incluimos el perfil 'Calibrar a F_{max}' (~1.48%) y el escenario 'Extra: % F_{max}'."),
     ]
     qw, qh = 5.95, 2.66
     for idx, (qn, qt, qa) in enumerate(qas_1):
@@ -2744,13 +2826,13 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
 
     qas_2 = [
         ("Q5", "¿La escala de colores mide llenado físico o capacidad?",
-         "Mide el porcentaje de utilización de la capacidad de transporte O_i(t) = (Q_dem,i / Q_max,i) × 100, acotado al tope físico (120%) cuando hay rebose, tal como advierte GuiaDocente.md (Sec. 5.5). El caudal conducido nunca supera Q_max,ef y el valor sin recorte se conserva en demand_ratio_pct."),
+         "Mide el porcentaje de utilización de la capacidad de transporte O_{i}(t) = (Q_{dem,i} / Q_{max,i}) × 100, acotado al tope físico (120%) cuando hay rebose, tal como advierte GuiaDocente.md (Sec. 5.5). El caudal conducido nunca supera Q_{max,ef} y el valor sin recorte se conserva en demand_ratio_pct."),
         ("Q6", "¿Cómo evitan teletransporte y dependencia del paso Δt?",
-         "Cada tubería calcula t_i = L_i/V_i y agenda paquetes como _TransitEvent en la PriorityQueue global con arrival_time_s = t + t_i (en t=1 min a PTAR 31 llega 0.0 m³/s). Internamente se integra con sub-pasos Δt_sim ≤ min(Δt, 10 s, 0.25·t_min), garantizando invariancia ante Δt."),
+         "Cada tubería calcula t_{i} = L_{i}/V_{i} y agenda paquetes como _TransitEvent en la PriorityQueue global con arrival_time_s = t + t_{i} (en t=1 min a PTAR 31 llega 0.0 m³/s). Internamente se integra con sub-pasos Δt_{sim} ≤ min(Δt, 10 s, 0.25·t_{min}), garantizando invariancia ante Δt."),
         ("Q7", "¿De dónde salen las cotas Z en 3D si no hay topografía?",
          "src/gui/view3d/elevation.py infiere cotas hidráulicas de referencia mediante Bellman-Ford inverso multi-sumidero fijando z = 0 en PTAR 31 y acumulando S·L aguas arriba (e IDW para nodos desconectados). El visor rotula explícitamente 'Rasante hidráulica de referencia (planta esquemática)'."),
         ("Q8", "¿Qué pasa al obstruir una tubería al 100%?",
-         "resolve_pipe_hydraulics() fija Q_max,ef = 0 e is_closed = True sin división entre cero: Q_cond = 0, el pozo aguas arriba se llena (4.0 m³) y rebosa; find_isolated_from_sinks() marca nodos desconectados y PipeInspector3DWidget dibuja un tapón físico rayado ('BLOQUEADA 100% · REPRESADA')."),
+         "resolve_pipe_hydraulics() fija Q_{max,ef} = 0 e is_closed = True sin división entre cero: Q_{cond} = 0, el pozo aguas arriba se llena (4.0 m³) y rebosa; find_isolated_from_sinks() marca nodos desconectados y PipeInspector3DWidget dibuja un tapón físico rayado ('BLOQUEADA 100% · REPRESADA')."),
     ]
     for idx, (qn, qt, qa) in enumerate(qas_2):
         col = idx % 2
@@ -2777,8 +2859,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
 
     qas_3 = [
         ("Q9", "¿Cómo auditan masa sin alterar la recesión de charcos?",
-         "Cada snapshot comprueba |V_inyectado − (V_PTAR + V_pozos + V_tránsito + V_rebose)| con error ~10⁻⁹ m³. La recesión visual post-tormenta (τ = 18 min) usa la variable independiente active_surface_ponding_m3 sin contaminar el acumulado surface_flooding_m3."),
-        ("Q10", "¿Qué cubren las 56 pruebas unitarias automatizadas?",
+         "Cada snapshot comprueba |V_{inyectado} − (V_{PTAR} + V_{pozos} + V_{tránsito} + V_{rebose})| con error ~10⁻⁹ m³. La recesión visual post-tormenta (τ = 18 min) usa la variable independiente active_surface_ponding_m3 sin contaminar el acumulado surface_flooding_m3."),
+        ("Q10", "¿Qué cubren las 57 pruebas unitarias automatizadas?",
          "7 suites en tests/ cubren estructuras propias, carga dual .xlsx/CSV, BFS/DFS/Kahn, Ford-Fulkerson, invariancia Δt, balance de masa, renderizado 3D offscreen, ecuaciones OMML en DOCX y flujos interactivos de la GUI PySide6."),
     ]
     for idx, (qn, qt, qa) in enumerate(qas_3):
@@ -2816,8 +2898,8 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     close_pills = [
         ("python main.py", DARK_BG, IVORY),
         ("46 Nodos · 59 Tramos", DARK_BG, SLATE_BRIGHT),
-        ("F_max = 0.35915 m³/s", DARK_BG, SLATE_BRIGHT),
-        ("56 / 56 Pruebas OK", DARK_BG, UTIL_GREEN),
+        ("F_{max} = 0.35915 m³/s", DARK_BG, SLATE_BRIGHT),
+        ("57 / 57 Pruebas OK", DARK_BG, UTIL_GREEN),
     ]
     px = 0.85
     for ptxt, pfill, pcol in close_pills:
@@ -2830,6 +2912,21 @@ def build_presentation(output_path: Path = OUT_PPTX) -> Path:
     return output_path
 
 
-if __name__ == "__main__":
-    out = build_presentation()
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Genera la presentación de sustentación en PowerPoint (.pptx)."
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=OUT_PPTX,
+        help=f"Ruta del archivo .pptx de salida (por defecto: {OUT_PPTX}).",
+    )
+    args = parser.parse_args(argv)
+    out = build_presentation(output_path=args.output)
     print(f"Presentación generada: {out} ({TOTAL_SLIDES} diapositivas)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
